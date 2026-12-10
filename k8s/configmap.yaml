@@ -1,0 +1,12 @@
+# Variables non secrètes du backend. Les secrets viennent de deux Secrets créés
+# à la main (voir k8s/README.md) : thyrotrack-env (ex-backend/.env) et
+# thyrotrack-runtime (DATABASE_URL, PDF_ENCRYPTION_KEY, ANTHROPIC_API_KEY…).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: thyrotrack-config
+  namespace: thyrotrack
+data:
+  NODE_ENV: production
+  PORT: "3001"
+  FRONTEND_URL: https://thyrotrack.alithiel31.dev

@@ -1,0 +1,46 @@
+# Frontend : nginx sert le build Vite et proxifie /api et /health vers le backend.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: thyrotrack
+  labels: { app: thyrotrack, component: frontend }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: thyrotrack, component: frontend }
+  template:
+    metadata:
+      labels: { app: thyrotrack, component: frontend }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: windstorm
+      containers:
+        - name: frontend
+          image: ghcr.io/alithiel31/thyfollow-frontend:main
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 80
+              name: http
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 128Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: thyrotrack
+spec:
+  selector: { app: thyrotrack, component: frontend }
+  ports:
+    - port: 80
+      targetPort: http
+      name: http
