@@ -1,0 +1,19 @@
+# Chaîne : Cloudflare → tunnel (cloudflared, namespace cloudflared) → Traefik k3s → frontend.
+# La route du tunnel pointe vers http://traefik.kube-system.svc.cluster.local:80.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: thyrotrack
+  namespace: thyrotrack
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: thyrotrack.alithiel31.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port: { name: http }
