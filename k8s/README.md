@@ -11,7 +11,8 @@ En attendant la synchronisation Infisical (opérateur déjà installé dans le c
   `PORT` ni `FRONTEND_URL` (fournis par la ConfigMap et `thyrotrack-runtime`).
 - `thyrotrack-runtime` : `DATABASE_URL` (rôle `thyrotrack_app` sur
   `10.10.0.1:5432`), `PDF_ENCRYPTION_KEY`, `ANTHROPIC_API_KEY`, et si besoin
-  `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID`.
+  `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID`. Généré depuis
+  Infisical par `./k8s/sync-runtime-secret.sh` (même identité que `deploy.sh`).
 
 ## Déployer
 
