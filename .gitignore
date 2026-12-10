@@ -21,3 +21,6 @@ prisma/migrations/*.sql.bak
 
 conception/
 *.dump
+
+# Lien CLI Infisical (ID du projet, dépôt public)
+.infisical.yaml
