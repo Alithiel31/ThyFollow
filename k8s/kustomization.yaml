@@ -7,3 +7,13 @@ resources:
   - backend.yaml
   - frontend.yaml
   - ingress.yaml
+
+# Tags d'images : JAMAIS `main` (mutable). k8s/deploy.sh remplace ce tag par
+# une version immuable `sha-<commit>` publiée par la CI. Un `kubectl apply -k
+# k8s/` direct garde ce tag factice : le nouveau pod échoue à tirer l'image et
+# l'ancien reste en ligne, rien ne part en production par accident.
+images:
+  - name: ghcr.io/alithiel31/thyfollow-backend
+    newTag: use-k8s-deploy-sh
+  - name: ghcr.io/alithiel31/thyfollow-frontend
+    newTag: use-k8s-deploy-sh

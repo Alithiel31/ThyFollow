@@ -24,3 +24,6 @@ conception/
 
 # Lien CLI Infisical (ID du projet, dépôt public)
 .infisical.yaml
+
+# Overlay temporaire de k8s/deploy.sh
+/.k8s-deploy.*/

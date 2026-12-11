@@ -114,6 +114,9 @@ pas synchronisé avec ces tags.
   `POST /api/auth/session` (migre une fois, sans reconnexion, un jeton resté en `localStorage`).
   `Authorization: Bearer` reste accepté pour les clients hors navigateur ; login, vérification d'email
   et échange OIDC ne renvoient plus le jeton dans le corps de la réponse.
+- k3s : images épinglées sur le tag immuable `sha-<commit>` (plus jamais `:main` ni
+  `imagePullPolicy: Always`), déployées par `k8s/deploy.sh` (`--tag` pour un retour arrière,
+  `--dry-run`), qui vérifie leur présence sur GHCR avant d'appliquer.
 - k3s : un initContainer `backup` fait un `pg_dump` de la base avant l'initContainer `migrate` ; si
   le dump échoue, aucune migration n'est appliquée (10 dumps gardés dans
   `/mnt/storage/backups/thyrotrack-pre-migrate/`, dossier à créer sur windstorm — voir `k8s/README.md`).
