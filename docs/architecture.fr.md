@@ -257,7 +257,7 @@ nœud texte, `react-markdown` n'injecte jamais de HTML brut, les emails échappe
   `asyncHandler` ; presque tous sont derrière `authenticate`.
 - **Contrôleurs** (`controllers/*.controller.ts`) portent la logique métier et valident l'entrée avec
   **Zod**, messages d'erreur traduits via i18next (`locales/{fr,en}/translation.json`).
-- **Persistance** — Prisma 5 sur PostgreSQL. Les changements de schéma passent par des migrations
+- **Persistance** — Prisma 7 sur PostgreSQL (client généré dans `backend/src/generated/prisma`, driver `pg` via `@prisma/adapter-pg`, CLI configuré par `backend/prisma.config.ts`). Les changements de schéma passent par des migrations
   dans `prisma/migrations/`, rejouées par le service Compose `migrate` avant le démarrage du backend (`prisma migrate deploy`).
 - **GraphQL** — `POST /graphql` (Apollo Server 5) est une démonstration technique assumée,
   **additive** à la REST API : aucune route REST n'a été retirée et le frontend n'utilise que REST. Il

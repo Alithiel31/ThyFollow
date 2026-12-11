@@ -1,13 +1,17 @@
 // prisma/schema.prisma
 
+// Client TypeScript généré dans src/generated/prisma (ignoré par Git), compilé
+// avec le reste du code. Plus de moteur natif : les requêtes passent par le
+// driver `pg` (@prisma/adapter-pg, voir src/lib/prisma.ts).
 generator client {
-  provider      = "prisma-client-js"
-  binaryTargets = ["native", "linux-musl-arm64-openssl-3.0.x"]
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
 }
 
+// L'URL de connexion est dans prisma.config.ts (CLI) et src/lib/prisma.ts (app).
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 // ─────────────────────────────────────────────

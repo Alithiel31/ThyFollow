@@ -150,7 +150,7 @@ jobs:
 
       # Échoue (code 2) si schema.prisma contient des changements sans migration.
       - name: Check schema drift
-        run: npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
+        run: npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
 
   audit:
     name: Audit (${{ matrix.service }})

@@ -4,7 +4,7 @@
 // compte. Écriture en fire-and-forget — un échec d'insertion ne doit
 // jamais faire échouer le flow d'authentification lui-même.
 import { Request } from 'express';
-import { AuthEventType, PrismaClient } from '@prisma/client';
+import { AuthEventType, PrismaClient } from '../generated/prisma/client.js';
 import { logger } from './logger.js';
 
 export async function recordAuthEvent(

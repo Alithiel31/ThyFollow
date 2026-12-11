@@ -5,7 +5,7 @@
 // prisma/schema.prisma#DataSource). Appelée depuis le webhook
 // (controllers/googleHealthWebhook.controller.ts) — c'est le seul
 // déclencheur, il n'y a pas de polling de secours (voir plan).
-import type { GoogleHealthConnection } from '@prisma/client';
+import type { GoogleHealthConnection } from '../generated/prisma/client.js';
 import { prisma } from './prisma.js';
 import { encrypt, decrypt } from './crypto.js';
 import { refreshAccessToken, fetchDailyMetrics, localDateOf } from './googleHealth.js';

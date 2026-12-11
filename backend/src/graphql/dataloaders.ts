@@ -11,7 +11,7 @@
 // son cache interne ne doit pas survivre au-delà d'une requête HTTP, sous
 // peine de mélanger les données de deux utilisateurs différents.
 import DataLoader from 'dataloader';
-import type { PrismaClient, MedicationIntake, SymptomLog, SymptomLibrary } from '@prisma/client';
+import type { PrismaClient, MedicationIntake, SymptomLog, SymptomLibrary } from '../generated/prisma/client.js';
 
 export type SymptomLogWithSymptom = SymptomLog & { symptom: SymptomLibrary };
 

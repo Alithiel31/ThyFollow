@@ -8,7 +8,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
 ![Express](https://img.shields.io/badge/Express-4-000000?logo=express&logoColor=white)
 ![GraphQL](https://img.shields.io/badge/GraphQL-Apollo%20Server%205-E10098?logo=graphql&logoColor=white)
-![Prisma](https://img.shields.io/badge/Prisma-5-2D3748?logo=prisma&logoColor=white)
+![Prisma](https://img.shields.io/badge/Prisma-7-2D3748?logo=prisma&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
 ![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
 
@@ -210,7 +210,7 @@ En production, mettez à jour `GOOGLE_HEALTH_REDIRECT_URI` avec le domaine réel
 ```bash
 cd backend
 npx prisma migrate dev --name init
-npx prisma generate
+npx prisma generate              # déjà lancé par npm install (postinstall)
 npm run db:seed   # Crée un compte démo: demo@thyrotrack.com / demo1234
 ```
 
@@ -434,7 +434,7 @@ POST   /graphql                                   (additif à la REST ci-dessus,
 | Runtime | Node.js 20 |
 | API | Express 4 + TypeScript |
 | API GraphQL | Apollo Server 5 + DataLoader (additif à REST, démo technique, développement seulement : nginx ne le proxifie pas — voir [`backend/docs/graphql.md`](./backend/docs/graphql.md)) |
-| ORM | Prisma 5 |
+| ORM | Prisma 7 (driver `pg`) |
 | BDD | PostgreSQL |
 | Auth | JWT (jsonwebtoken) + bcryptjs, OAuth2 + OpenID Connect (Google, via `openid-client`) |
 | Validation | Zod |

@@ -27,3 +27,6 @@ conception/
 
 # Overlay temporaire de k8s/deploy.sh
 /.k8s-deploy.*/
+
+# Client Prisma généré (npx prisma generate)
+backend/src/generated/

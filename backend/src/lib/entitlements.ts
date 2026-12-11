@@ -3,7 +3,7 @@
 // « Pro tant que User.proUntil est dans le futur » — que la date vienne d'un
 // abonnement Stripe, d'un code promo ou d'un octroi manuel. Le reste du code
 // ne se préoccupe jamais de la provenance. Un ADMIN est toujours Pro.
-import { Prisma, type ProSource, type Role } from '@prisma/client';
+import { Prisma, type ProSource, type Role } from '../generated/prisma/client.js';
 import { prisma } from './prisma.js';
 import { config } from '../config.js';
 

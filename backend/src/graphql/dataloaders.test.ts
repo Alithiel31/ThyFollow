@@ -4,7 +4,7 @@
 // le cœur de l'argument anti-N+1 documenté dans dataloaders.ts.
 import { describe, it, expect, vi } from 'vitest';
 import { createLoaders } from './dataloaders.js';
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '../generated/prisma/client.js';
 
 function buildPrismaMock() {
   return {
