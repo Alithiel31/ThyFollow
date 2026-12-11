@@ -14,9 +14,10 @@ const isProd = process.env.NODE_ENV === 'production';
 const isTest = process.env.VITEST !== undefined || process.env.NODE_ENV === 'test';
 
 // LOG_LEVEL : fatal | error | warn | info | debug | trace | silent.
-// Les tests ne montrent que les avertissements et erreurs, pour garder la
-// sortie de vitest lisible.
-const level = process.env.LOG_LEVEL || (isTest ? 'warn' : isProd ? 'info' : 'debug');
+// Les tests sont muets : beaucoup exercent volontairement des chemins
+// d'erreur (Stripe en panne, base injoignable...) dont les journaux noieraient
+// la sortie de vitest. `LOG_LEVEL=debug npm test` pour les revoir.
+const level = process.env.LOG_LEVEL || (isTest ? 'silent' : isProd ? 'info' : 'debug');
 
 const options: LoggerOptions = {
   level,
