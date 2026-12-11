@@ -33,6 +33,11 @@ pas synchronisé avec ces tags.
 
 ### Changed
 
+- **SDK Anthropic 0.137 → 1.20** (repli IA de l'import de bilans). Le SDK envoie désormais la
+  version d'API `2026-10-21` et la clé en `Authorization: Bearer` (plus `X-Api-Key`). Aucun
+  changement de code nécessaire : la requête n'utilisait ni `temperature`/`top_p`/`top_k`, ni
+  documents, ni citations. Le SDK passe sous licence Apache 2.0 (MIT auparavant).
+
 - **Seuils de couverture bloquants** (`vitest.config.ts`, backend et frontend), calés juste sous la
   couverture mesurée : la CI échoue si elle recule. Le client Prisma généré est exclu du calcul.
 

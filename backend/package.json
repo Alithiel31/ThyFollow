@@ -22,7 +22,7 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.137.0",
+    "@anthropic-ai/sdk": "^1.20.0",
     "@apollo/server": "^5.5.1",
     "@as-integrations/express4": "^1.1.2",
     "@prisma/adapter-pg": "^7.10.1",
