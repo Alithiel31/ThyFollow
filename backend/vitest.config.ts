@@ -8,6 +8,9 @@ export default defineConfig({
     // fait tourner chaque test deux fois (une fois depuis src/, une fois
     // depuis sa version compilée dans dist/).
     exclude: ['**/node_modules/**', '**/dist/**'],
+    // Secret de test d'au moins 32 caractères : sans lui, config.ts avertit
+    // à chaque fichier de test qu'il retombe sur le secret de développement.
+    env: { JWT_SECRET: 'test-secret-at-least-32-characters-long' },
     // `npm run test:coverage` : résumé dans le terminal, rapport lcov dans
     // coverage/ (ignoré par Git, publié en artefact par la CI). Les seuils,
     // calés juste sous la couverture mesurée, font échouer la CI si elle
