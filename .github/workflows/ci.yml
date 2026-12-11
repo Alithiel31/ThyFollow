@@ -45,7 +45,8 @@ jobs:
       - name: Tests + couverture
         run: npm run test:coverage
 
-      # Rapport lcov consultable depuis la page du run (pas de seuil bloquant).
+      # Échoue si la couverture passe sous les seuils de vitest.config.ts ;
+      # rapport lcov consultable depuis la page du run.
       - uses: actions/upload-artifact@v7
         if: always()
         with:

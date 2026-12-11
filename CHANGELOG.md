@@ -33,6 +33,9 @@ pas synchronisé avec ces tags.
 
 ### Changed
 
+- **Seuils de couverture bloquants** (`vitest.config.ts`, backend et frontend), calés juste sous la
+  couverture mesurée : la CI échoue si elle recule. Le client Prisma généré est exclu du calcul.
+
 - **Prisma 5.22 → 7.10.** Client généré par le générateur `prisma-client` dans
   `backend/src/generated/prisma` (ignoré par Git, régénéré par le `postinstall`), requêtes via le
   driver `pg` (`@prisma/adapter-pg`), configuration du CLI dans `backend/prisma.config.ts` (l'URL

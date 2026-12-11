@@ -9,14 +9,18 @@ export default defineConfig({
     // depuis sa version compilée dans dist/).
     exclude: ['**/node_modules/**', '**/dist/**'],
     // `npm run test:coverage` : résumé dans le terminal, rapport lcov dans
-    // coverage/ (ignoré par Git, publié en artefact par la CI). Pas de seuil
-    // bloquant pour l'instant : la couverture se lit, elle ne fait pas encore
-    // échouer un build.
+    // coverage/ (ignoré par Git, publié en artefact par la CI). Les seuils,
+    // calés juste sous la couverture mesurée, font échouer la CI si elle
+    // recule : les remonter quand elle progresse, jamais les baisser pour
+    // faire passer un changement.
     coverage: {
       provider: 'v8',
       reporter: ['text-summary', 'lcov'],
       include: ['src/**/*.ts'],
-      exclude: ['src/**/*.test.ts', 'src/types/**', 'src/index.ts'],
+      exclude: ['src/**/*.test.ts', 'src/types/**', 'src/index.ts', 'src/generated/**'],
+      // Mesuré le 2026-12-11 : 76,9 % instructions, 69,5 % branches,
+      // 72,6 % fonctions, 78,5 % lignes.
+      thresholds: { statements: 75, branches: 67, functions: 70, lines: 76 },
     },
   },
 });
