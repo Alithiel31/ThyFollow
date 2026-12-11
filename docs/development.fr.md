@@ -24,7 +24,7 @@ cd backend
 npm install
 cp .env.example .env            # renseigner DATABASE_URL et un JWT_SECRET (32 caractères ou plus)
 npx prisma migrate deploy       # rejoue prisma/migrations sur une base vide
-npx prisma generate
+npx prisma generate              # déjà lancé par npm install (postinstall)
 npm run db:seed                 # compte de démo : demo@thyrotrack.com / demo1234
 npm run dev                     # tsx watch — rechargement à chaque modification
 ```

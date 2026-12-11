@@ -16,7 +16,7 @@ const prismaMock = {
   reminderLog: {
     create: vi.fn(async ({ data }: { data: { key: string } }) => {
       if (sentKeys.includes(data.key)) {
-        const { Prisma } = await import('@prisma/client');
+        const { Prisma } = await import('../generated/prisma/client.js');
         throw new Prisma.PrismaClientKnownRequestError('unique', { code: 'P2002', clientVersion: 'test' });
       }
       sentKeys.push(data.key);

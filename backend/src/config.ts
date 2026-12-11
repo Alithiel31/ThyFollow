@@ -21,6 +21,9 @@ export const config = {
   // doit toujours pointer vers UNE seule adresse, la bonne. Si APP_URL n'est
   // pas définie, on retombe sur la première entrée de FRONTEND_URL.
   appUrl: process.env.APP_URL || (process.env.FRONTEND_URL || 'http://localhost:5173').split(',')[0].trim(),
+  // Connexion PostgreSQL de l'application (le CLI Prisma la lit dans
+  // prisma.config.ts). Format Prisma : postgresql://user:pass@host:5432/db?schema=public
+  databaseUrl: process.env.DATABASE_URL || '',
   jwtSecret: process.env.JWT_SECRET || 'dev-secret-key-min-32-characters-long',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '30d',
   // OpenID Connect / OAuth2 — connexion via Google. Absents en dev tant que

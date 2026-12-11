@@ -401,7 +401,8 @@ export const labImportController = {
               filename,
               sizeBytes: data.length,
               sha256,
-              dataEnc: encryptBuffer(data),
+              // Prisma 7 attend un Uint8Array adossé à un ArrayBuffer (pas un Buffer).
+              dataEnc: new Uint8Array(encryptBuffer(data)),
               keyVersion: config.pdfEncryptionKeyVersion,
             },
           }));

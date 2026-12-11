@@ -1,7 +1,7 @@
 // src/middleware/errorHandler.ts
 import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
-import { Prisma } from '@prisma/client';
+import { Prisma } from '../generated/prisma/client.js';
 import { AppError } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 

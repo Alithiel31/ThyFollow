@@ -255,7 +255,7 @@ injects raw HTML, emails escape the name).
   all of them sit behind `authenticate`.
 - **Controllers** (`controllers/*.controller.ts`) hold the business logic and validate input with
   **Zod**, with error messages translated through i18next (`locales/{fr,en}/translation.json`).
-- **Persistence** — Prisma 5 on PostgreSQL. Schema changes go through migrations in
+- **Persistence** — Prisma 7 on PostgreSQL (client generated in `backend/src/generated/prisma`, `pg` driver through `@prisma/adapter-pg`, CLI configured by `backend/prisma.config.ts`). Schema changes go through migrations in
   `prisma/migrations/`, replayed by the `migrate` Compose service before the backend starts (`prisma migrate deploy`).
 - **GraphQL** — `POST /graphql` (Apollo Server 5) is a deliberate technical demo, **additive** to the
   REST API: no REST route was removed and the frontend uses REST only. It reproduces the JWT check,

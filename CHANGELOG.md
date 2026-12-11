@@ -33,6 +33,14 @@ pas synchronisé avec ces tags.
 
 ### Changed
 
+- **Prisma 5.22 → 7.10.** Client généré par le générateur `prisma-client` dans
+  `backend/src/generated/prisma` (ignoré par Git, régénéré par le `postinstall`), requêtes via le
+  driver `pg` (`@prisma/adapter-pg`), configuration du CLI dans `backend/prisma.config.ts` (l'URL
+  n'est plus dans `schema.prisma`). La CI vérifie la dérive avec `migrate diff
+  --from-config-datasource --to-schema`. `effect` (dépendance du CLI) forcé en `^3.22.6` par un
+  `overrides` (GHSA-7589-6fvf-x4pw). `tsx` ajouté aux devDependencies (`npm run dev`,
+  `npm run db:seed`).
+
 - **Documentation : mono-instance et GraphQL.** `docs/architecture` (FR/EN) liste ce qui suppose un
   seul processus backend (codes d'échange OIDC en mémoire, limitation de débit, boucle des rappels,
   cache de discovery) et ce qu'il faudrait déplacer pour en faire tourner deux. Le README,

@@ -5,7 +5,7 @@
 // rappel a une clé (ex. "med:2026-10-18:08:00") inscrite dans ReminderLog
 // AVANT l'envoi : l'unicité (userId, key) garantit qu'il ne part qu'une fois,
 // même après un redémarrage ou avec deux instances du backend.
-import { Prisma, type AppointmentType, type DosageUnit, type MedFrequency } from '@prisma/client';
+import { Prisma, type AppointmentType, type DosageUnit, type MedFrequency } from '../generated/prisma/client.js';
 import type { TFunction } from 'i18next';
 import { config } from '../config.js';
 import i18next from './i18n.js';

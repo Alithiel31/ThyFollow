@@ -1,7 +1,7 @@
 // src/lib/stripe.ts
 // Client Stripe + traduction d'un abonnement Stripe en droit Pro (proUntil).
 import Stripe from 'stripe';
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from '../generated/prisma/client.js';
 import { config } from '../config.js';
 
 export function isStripeConfigured(): boolean {

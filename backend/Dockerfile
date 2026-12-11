@@ -4,13 +4,13 @@ WORKDIR /app
 
 RUN apk add --no-cache openssl
 
-COPY package*.json ./
-COPY tsconfig.json ./
+COPY package*.json tsconfig.json prisma.config.ts ./
 COPY prisma ./prisma/
 COPY src ./src/
 
+# Le postinstall lance `prisma generate` (client dans src/generated/prisma),
+# compilé ensuite avec le reste du code par `npm run build`.
 RUN npm ci
-RUN DATABASE_URL="postgresql://dummy:dummy@localhost:5432/dummy" npx prisma generate
 RUN npm run build
 
 # ── Runtime ──────────────────────────────────────────────────
@@ -20,11 +20,12 @@ WORKDIR /app
 # qpdf : déchiffrement des PDF de bilans protégés par mot de passe (lib/pdfDecrypt.ts)
 RUN apk add --no-cache dumb-init openssl qpdf
 
-COPY package*.json ./
+# prisma.config.ts + prisma/ : nécessaires au postinstall et à `prisma migrate
+# deploy` (initContainer k3s, service `migrate` de docker-compose.yml).
+COPY package*.json prisma.config.ts ./
 COPY prisma ./prisma/
 
 RUN npm ci --omit=dev
-RUN DATABASE_URL="postgresql://dummy:dummy@localhost:5432/dummy" npx prisma generate
 
 COPY --from=builder /app/dist ./dist/
 
