@@ -13,8 +13,6 @@ spec:
     metadata:
       labels: { app: thyrotrack, component: frontend }
     spec:
-      nodeSelector:
-        kubernetes.io/hostname: windstorm
       containers:
         - name: frontend
           image: ghcr.io/alithiel31/thyfollow-frontend

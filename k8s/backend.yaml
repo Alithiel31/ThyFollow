@@ -1,5 +1,5 @@
 # Backend Express. Deux initContainers avant chaque démarrage, dans l'ordre :
-#   1. backup  : dump de la base (pg_dump -Fc) sur le disque de windstorm ;
+#   1. backup  : dump de la base (pg_dump -Fc) sur le disque du nœud ;
 #   2. migrate : migrations Prisma.
 # Si l'un échoue, le nouveau pod ne démarre pas et l'ancien reste en ligne :
 # aucune migration n'est jamais appliquée sans dump préalable.
@@ -17,15 +17,14 @@ spec:
     metadata:
       labels: { app: thyrotrack, component: backend }
     spec:
-      # Postgres tourne nativement sur windstorm : on garde le backend à côté.
-      nodeSelector:
-        kubernetes.io/hostname: windstorm
+      # Nœud : imposé par l'overlay local (k8s-local/, voir k8s/README.md),
+      # pour garder le backend à côté de PostgreSQL et du dossier des dumps.
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000   # utilisateur "node" de l'image node:alpine
       initContainers:
         # Équivalent k3s du dump de deploy.sh. La version de pg_dump doit être
-        # au moins celle du serveur (PostgreSQL 17 sur windstorm).
+        # au moins celle du serveur (PostgreSQL 17).
         - name: backup
           image: postgres:17-alpine
           command:
@@ -87,12 +86,13 @@ spec:
             requests: { cpu: 50m, memory: 128Mi }
             limits: { memory: 512Mi }
       volumes:
-        # Dossier créé à la main sur windstorm (voir k8s/README.md). `Directory`
+        # Dossier créé à la main sur le nœud ; chemin réel fixé par l'overlay
+        # local (voir k8s/README.md). `Directory`
         # et non `DirectoryOrCreate` : s'il manque, le pod ne démarre pas, au
         # lieu de migrer sans sauvegarde ou d'écrire dans un dossier root.
         - name: pre-migrate-backups
           hostPath:
-            path: /mnt/storage/backups/thyrotrack-pre-migrate
+            path: /var/backups/thyrotrack-pre-migrate
             type: Directory
 ---
 # Nommé "backend" : nginx (frontend/nginx.conf) proxifie vers http://backend:3001.

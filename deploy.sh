@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# ANCIEN déploiement Docker Compose, plus utilisé : la production tourne sur
+# k3s (voir k8s/README.md et k8s/deploy.sh). Conservé pour référence.
+#
 # Déploie ThyroTrack à partir des images publiées par la CI sur GHCR, avec les
 # secrets injectés par Infisical (jamais écrits sur disque).
 #
@@ -7,8 +10,8 @@
 #   ./deploy.sh --skip-backup        # sans dump de la base avant migration
 #   ./deploy.sh --no-prune           # garde toutes les anciennes images
 #
-# Lancé depuis le poste de travail : Docker vise le Pi via DOCKER_HOST ou le
-# context actif (ssh://…). Étapes : sauvegarde de la base sur le Pi (ssh),
+# Lancé depuis le poste de travail : Docker vise l'hôte via DOCKER_HOST ou le
+# context actif (ssh://…). Étapes : sauvegarde de la base sur l'hôte (ssh),
 # pull des images, migrations (service `migrate`), redémarrage, vérification,
 # puis suppression des anciennes images (on garde la version en ligne et la
 # précédente, pour un retour arrière immédiat).
@@ -17,11 +20,11 @@
 # fichier .infisical-identity.env (voir .infisical-identity.env.example).
 #
 # Variables facultatives :
-#   DEPLOY_SSH         cible ssh du Pi (défaut : déduite de DOCKER_HOST / du context)
-#   DEPLOY_BACKUP_DIR  dossier des dumps sur le Pi (défaut : /mnt/storage/backups/pre-deploy)
+#   DEPLOY_SSH         cible ssh de l'hôte (défaut : déduite de DOCKER_HOST / du context)
+#   DEPLOY_BACKUP_DIR  dossier des dumps sur l'hôte (défaut : /var/backups/thyrotrack-pre-deploy)
 #   DEPLOY_HEALTH_URL  URL vérifiée après déploiement (défaut : https://thyrotrack.alithiel31.dev/health)
 #
-# Secrets lus dans Infisical (projet Shared Keys) :
+# Secrets lus dans Infisical (projet INFISICAL_PROJECT_ID) :
 #   PG_THYROTRACK_PASSWORD -> DB_PASSWORD (nom attendu par docker-compose.yml)
 #   PDF_ENCRYPTION_KEY     -> obligatoire : 64 caractères hexadécimaux
 #   ANTHROPIC_API_KEY      -> facultatif : sans elle, le repli IA est désactivé
@@ -32,7 +35,7 @@ cd "$(dirname "$0")"
 
 IMAGE_REPO="ghcr.io/alithiel31/thyfollow"
 DB_NAME="thyrotrack"
-BACKUP_DIR="${DEPLOY_BACKUP_DIR:-/mnt/storage/backups/pre-deploy}"
+BACKUP_DIR="${DEPLOY_BACKUP_DIR:-/var/backups/thyrotrack-pre-deploy}"
 HEALTH_URL="${DEPLOY_HEALTH_URL:-https://thyrotrack.alithiel31.dev/health}"
 
 IMAGE_TAG=""
@@ -108,7 +111,7 @@ if [ "$SKIP_BACKUP" -eq 0 ]; then
   DUMP_FILE="$BACKUP_DIR/${DB_NAME}_$(date +%Y%m%d_%H%M%S)_avant_${IMAGE_TAG}.dump"
   echo "💾 Dump de $DB_NAME sur $SSH_TARGET…"
   # Script passé sur l'entrée standard : Git Bash (Windows) réécrirait les
-  # chemins /mnt/… s'ils étaient passés en argument.
+  # chemins absolus s'ils étaient passés en argument.
   ssh "$SSH_TARGET" 'bash -s' <<EOF
 set -euo pipefail
 mkdir -p "$BACKUP_DIR" && chmod 700 "$BACKUP_DIR"
@@ -195,7 +198,7 @@ if [ "$PUBLIC_OK" != "1" ]; then
 fi
 echo "✅ $IMAGE_TAG en ligne ($HEALTH_URL répond)."
 
-# Les images s'accumulent sur la carte SD du Pi (~1,4 Go par version) : on ne
+# Les images s'accumulent sur le disque de l'hôte (~1,4 Go par version) : on ne
 # garde que la version en ligne et la précédente. Un échec ici n'est jamais
 # fatal (une image encore utilisée est simplement ignorée par `docker rmi`).
 if [ "$PRUNE_IMAGES" -eq 1 ]; then

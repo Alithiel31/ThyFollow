@@ -10,47 +10,49 @@ Overview of the system, from the browser to the database and the external servic
 flowchart LR
     PWA[PWA React]
 
-    subgraph HOST["Raspberry Pi — Docker Compose"]
-        TR[Traefik<br/>shared reverse proxy]
-        subgraph FE["frontend container"]
+    subgraph K3S["k3s cluster — namespace thyrotrack"]
+        CFD[cloudflared<br/>tunnel connector]
+        TR[Traefik<br/>ingress controller]
+        subgraph FE["frontend pod"]
             NG[nginx<br/>static files + /api/* proxy]
         end
-        subgraph BE["backend container"]
+        subgraph BE["backend pod"]
             API[Express + TypeScript<br/>REST + GraphQL · :3001]
         end
     end
 
-    CF[Cloudflare Tunnel]
-    DB[("PostgreSQL 17<br/>shared native instance")]
+    CF[Cloudflare]
+    DB[("PostgreSQL 17<br/>native, on the node")]
     G[Google<br/>OIDC · Health API]
     R[Resend<br/>transactional email]
 
     PWA -- HTTPS --> CF
-    CF --> TR
+    CF --> CFD
+    CFD --> TR
     TR -- "Host: thyrotrack.alithiel31.dev" --> NG
     NG -- "/api/*, /health" --> API
-    API -- "Prisma · host.docker.internal:5432" --> DB
+    API -- "Prisma · DATABASE_URL" --> DB
     API --> R
     API <--> G
     G -- "webhook POST /api/webhooks/google-health" --> CF
 ```
 
 The browser only ever talks to nginx. nginx serves the React build and proxies `/api/*` (and
-`/health`) to the Express backend over the internal Docker network — same-origin, so no CORS in
-production. The backend is the only component that talks to PostgreSQL (through Prisma), to Resend
-and to Google. Nothing is published on a host port: `frontend` joins the `traefik-net` network
-(created by the shared Traefik, declared `external: true`) and carries the `traefik.*` labels that
-route `thyrotrack.alithiel31.dev` to its port `80`.
+`/health`) to the `backend` Service inside the cluster — same-origin, so no CORS in production. The
+backend is the only component that talks to PostgreSQL (through Prisma), to Resend and to Google.
+Nothing is published on a node port: the Cloudflare tunnel connector forwards to the Traefik bundled
+with k3s, and the `Ingress` in `k8s/ingress.yaml` routes `thyrotrack.alithiel31.dev` to the
+`frontend` Service.
 
-PostgreSQL is **not** a service of `docker-compose.yml`. It is a native instance shared with other
-projects on the host, reached from the backend container through `host.docker.internal` (the
-`extra_hosts` entry maps it to the host gateway). The application role `thyrotrack_app` and the
-`thyrotrack` database must therefore exist before the first start.
+PostgreSQL is **not** in the cluster. It is a native instance on the node, reached through the
+`DATABASE_URL` stored in the `thyrotrack-runtime` Secret; the backend pod is pinned to that node by
+the local overlay (see [`k8s/README.md`](../k8s/README.md)). The application role and the database
+must exist before the first start, and `pg_hba.conf` must accept connections from the pod network.
 
 ### Single instance by design
 
-The backend runs as **one** process, and several pieces assume it. Running two backends behind the
-same nginx would need each of them moved to a shared store (Redis or the database):
+The backend runs as **one** process (`replicas: 1` in `k8s/backend.yaml`), and several pieces assume
+it. Running two backend pods would need each of them moved to a shared store (Redis or the database):
 
 | Piece | Where it lives | Consequence with two instances |
 | --- | --- | --- |
@@ -75,9 +77,9 @@ sequenceDiagram
     B->>A: POST /api/auth/register
     A->>R: confirmation link (24 h)
     B->>A: POST /api/auth/verify-email {token}
-    A-->>B: user + JWT
+    A-->>B: user + Set-Cookie thyro_session (JWT) + thyro_csrf
     B->>A: POST /api/auth/login
-    A-->>B: user + JWT (30 d by default)
+    A-->>B: user + Set-Cookie thyro_session (JWT, 30 d by default) + thyro_csrf
 
     Note over B,G: Sign in with Google (OIDC)
     B->>A: GET /api/auth/oidc/google
@@ -85,7 +87,7 @@ sequenceDiagram
     G-->>A: GET /api/auth/oidc/google/callback?code=…
     A-->>B: 302 /oauth/callback?code=<one-time opaque code>
     B->>A: POST /api/auth/oidc/exchange {code}
-    A-->>B: Set-Cookie thyro_session (JWT)
+    A-->>B: Set-Cookie thyro_session (JWT) + thyro_csrf
 ```
 
 - **JWT** — signed with `JWT_SECRET` (the server refuses to start in production with fewer than 32
@@ -246,8 +248,9 @@ Manual entry and the export are free; **PDF lab report import** is reserved for 
 A request goes through the same stack in `src/index.ts`:
 
 `pino-http` (access log, `X-Request-Id`) → `helmet` → i18next language detection (`Accept-Language`
-or `?lng=`) → CORS (allow-list from `FRONTEND_URL`, credentials on) → global rate limit →
-`express.json` → `cookie-parser` → router → `errorHandler`. Request bodies are stored as typed:
+or `?lng=`) → CORS (allow-list from `FRONTEND_URL`, credentials on) → global rate limit → route
+specific limits → Stripe webhook (raw body) → `express.json` → `cookie-parser` → `csrfProtection`
+→ router → `errorHandler` (a malformed body answers `400`/`413`, never `500`). Request bodies are stored as typed:
 XSS protection lives on the rendering side (React escapes every text node, `react-markdown` never
 injects raw HTML, emails escape the name).
 
@@ -256,43 +259,53 @@ injects raw HTML, emails escape the name).
 - **Controllers** (`controllers/*.controller.ts`) hold the business logic and validate input with
   **Zod**, with error messages translated through i18next (`locales/{fr,en}/translation.json`).
 - **Persistence** — Prisma 7 on PostgreSQL (client generated in `backend/src/generated/prisma`, `pg` driver through `@prisma/adapter-pg`, CLI configured by `backend/prisma.config.ts`). Schema changes go through migrations in
-  `prisma/migrations/`, replayed by the `migrate` Compose service before the backend starts (`prisma migrate deploy`).
+  `prisma/migrations/`, replayed by the `migrate` initContainer before the backend starts
+  (`prisma migrate deploy`), right after the `backup` initContainer has dumped the database.
 - **GraphQL** — `POST /graphql` (Apollo Server 5) is a deliberate technical demo, **additive** to the
   REST API: no REST route was removed and the frontend uses REST only. It reproduces the JWT check,
   uses DataLoaders to avoid the N+1 trap, and is described in [`backend/docs/graphql.md`](../backend/docs/graphql.md).
   It is served by the backend process only (`:3001`): nginx proxies `/api/*` and `/health`, not
   `/graphql`, so the endpoint is **not reachable through the public URL** in production. Use it in
-  development, or from inside the Docker network.
-- **Rate limiting** — `express-rate-limit`: 100 requests / 15 min / IP overall, and 20 / 15 min on
-  `/api/auth` (failed attempts only — successful requests are not counted).
+  development, or through `kubectl port-forward svc/backend 3001`.
+- **Rate limiting** — `express-rate-limit`: 100 requests / 15 min / IP overall, 20 / 15 min on
+  `/api/auth` (failed attempts only — successful requests are not counted), plus 20 / 15 min on the
+  PDF import, 3 / hour on the Google Health resync, 10 / 15 min on promo code redemption and 10 / 15 min
+  on the account export and deletion.
 - **Health check** — `GET /health` → `200 {status: "ok", db: "ok", timestamp}` when PostgreSQL answers
-  a `SELECT 1` within 2 s, otherwise `503 {status: "degraded", db: "unreachable"}`. Used by the Docker
-  healthcheck (`wget --spider` fails on a 503, so the container turns *unhealthy* and `deploy.sh` does
-  not report success) and exposed by nginx at `/health`.
+  a `SELECT 1` within 2 s, otherwise `503 {status: "degraded", db: "unreachable"}`. Used by the
+  readiness and liveness probes of the backend pod (a pod that cannot reach the database leaves the
+  Service, so a rollout never switches to it) and exposed by nginx at `/health`.
 - **Logs and shutdown** — `pino` writes one JSON line per event in production; `pino-http` adds an
   access-log line and an `X-Request-Id` to every request (see `LOG_LEVEL` in
-  [`environment.md`](./environment.md)). On `SIGTERM`/`SIGINT` (a `docker stop` or a redeploy), the
-  backend stops accepting connections, lets in-flight requests finish, stops the reminder loop, then
-  closes Apollo and Prisma; after 8 s it exits anyway, before Docker's 10 s grace period.
+  [`environment.md`](./environment.md)). On `SIGTERM`/`SIGINT` (a pod being replaced by a rollout),
+  the backend stops accepting connections, lets in-flight requests finish, stops the reminder loop,
+  then closes Apollo and Prisma; after 8 s it exits anyway, well within Kubernetes' 30 s grace period.
 
 ---
 
 ## Frontend
 
 React 19 + Vite, installable as a PWA (`vite-plugin-pwa`, `registerType: 'autoUpdate'`). The service
-worker precaches the app shell, caches the Google fonts at runtime (cache-first) and **never serves
-`/api` from cache**: health data must always be fresh.
+worker precaches the app shell, including the self-hosted fonts, and **never serves `/api` from
+cache**: health data must always be fresh.
 
-- **State** — Zustand for the session (`lib/store.ts`), TanStack Query for server data, React Router 6.
-- **API** — `lib/api.ts` is the single typed axios client.
+- **State** — Zustand for the session (`lib/store.ts`), TanStack Query for server data, React Router 7.
+- **API** — `lib/api.ts` is the single typed axios client. It sends the session cookie automatically
+  (same origin) and copies the `thyro_csrf` cookie into the `X-CSRF-Token` header. At startup,
+  `restoreSession()` reads `/api/auth/me` (and migrates, once, a JWT left in `localStorage` by an older
+  version).
 - **Routes** — public: `/login`, `/register`, `/verify-email`, `/forgot-password`, `/reset-password`,
   `/oauth/callback`. Behind `RequireAuth`, inside `AppShell`: `/dashboard`, `/log[/:date]`,
   `/lab-results`, `/medications`, `/appointments`, `/learn`, `/admin/articles`, `/profile`.
   The printable `/report` and the full-screen guide reader `/learn/:slug` (end screen `/learn/fin`)
   are authenticated but rendered outside the shell.
 - **i18n** — i18next with `fr`/`en` dictionaries (`src/locales/`).
-- **Style** — CSS Modules, dark palette with a purple/teal/pink accent, DM Serif Display + DM Sans,
-  bottom navigation on mobile.
+- **Style** — CSS Modules and CSS variables (`src/index.css`): light theme by default, dark theme on
+  demand (`lib/theme.ts`), blue accent and pastel tones per category; self-hosted Manrope,
+  Newsreader, Cormorant Garamond and Inter fonts (`@fontsource`); bottom navigation on mobile.
+- **"Learn" content** — the guides live in `src/content/comprendre/` (French base + English
+  translations, see its `README.md`) and are bundled with the app; articles written in
+  `/admin/articles` come from the API.
 
 ---
 
@@ -308,15 +321,18 @@ User ─┬─ UserProfile            diagnosis, thyroid status, target ranges
       ├─ ImportUsage[]          PDF imports of the month (Pro accounts)
       ├─ PromoRedemption[]      promo codes used
       ├─ Medication[]           treatments (dosage, frequency, intake slots)
+      │    ├─ MedicationDoseChange[]  dose history (one row per dose, from its effective date)
       │    └─ MedicationIntake[]  recorded doses
       ├─ Appointment[]          medical appointments (type, status)
       ├─ OAuthAccount[]         federated identities (provider + sub)
       ├─ AuthEvent[]            sign-in / link audit trail
       ├─ GoogleHealthConnection encrypted tokens, lastSyncedAt, healthUserId
-      └─ NotificationSetting
+      ├─ NotificationSetting    email reminder settings
+      └─ ReminderLog[]          reminders already sent (unique key: never sent twice)
 
 PromoCode                        promo code (duration, redemption limit) — free Pro access
 Article                          editorial content: ARTICLE ("Learn") or TIP (dashboard card)
+SymptomLibrary                   catalogue of custom symptoms
 ```
 
 `DailyEntry` is unique per `(userId, date)`; `POST /api/entries` is an upsert on the date.
@@ -328,17 +344,15 @@ Deleting a `User` cascades to their data.
 
 ```
 ThyFollow/
-├── docker-compose.yml          # migrate + backend + frontend (GHCR images); PostgreSQL and Traefik are external
-├── docker-compose.build.yml    # overlay: builds the images from source
-├── .env.example                # variables read by docker-compose.yml (DB_PASSWORD, PDF_ENCRYPTION_KEY, ANTHROPIC_API_KEY)
-├── deploy.sh                   # production deploy: Infisical secrets, database dump, pull, migrations, check
-├── .infisical-identity.env.example  # template of the (git-ignored) Infisical credentials used by deploy.sh
 ├── .nvmrc                      # Node 24
 ├── .github/                    # CI workflows, issue/PR templates, CONTRIBUTING, SECURITY, SUPPORT, CODE_OF_CONDUCT
-├── .github/                    # CI workflows, issue/PR templates, CONTRIBUTING, SECURITY, SUPPORT, CODE_OF_CONDUCT
+├── k8s/                        # k3s manifests (namespace, ConfigMap, backend, frontend, Ingress) + deploy.sh
+├── k8s-local.example/          # template of the local overlay (node, dump folder, kubectl context), copied to k8s-local/
 ├── backend/
-│   ├── Dockerfile              # multi-stage, node:24-alpine, non-root, dumb-init (migrations: `migrate` service)
+│   ├── Dockerfile              # multi-stage, node:24-alpine, non-root, dumb-init
+│   ├── prisma.config.ts        # Prisma CLI configuration
 │   ├── prisma/                 # schema.prisma, migrations/, seed.ts
+│   ├── scripts/                # e2e-lab-import.sh
 │   ├── docs/graphql.md
 │   └── src/
 │       ├── index.ts            # Express app and middleware chain
@@ -347,17 +361,21 @@ ThyFollow/
 │       ├── controllers/        # business logic + Zod validation
 │       ├── middleware/         # auth, admin, asyncHandler, errorHandler
 │       ├── graphql/            # Apollo schema, resolvers, DataLoaders, context
-│       ├── lib/                # prisma, crypto, oidc, googleHealth*, resend, i18n, logger
-│       └── locales/            # fr / en API messages
+│       ├── lib/                # prisma, sessionCookie (cookie + CSRF), crypto, oidc, googleHealth*, labExtract, reminders, resend, i18n, logger
+│       ├── locales/            # fr / en API messages
+│       └── generated/prisma/   # generated Prisma client (git-ignored)
 ├── frontend/
 │   ├── Dockerfile              # Vite build → nginx
 │   ├── nginx.conf              # security headers, /api and /health proxy, SPA fallback
-│   ├── vite.config.ts          # PWA, dev proxy /api → :3001
+│   ├── vite.config.ts          # PWA, dev proxy /api → :3001, Vitest
 │   └── src/
 │       ├── pages/              # one file per screen (+ tests)
-│       ├── components/         # AppShell
-│       ├── lib/                # api, store, i18n, theme, calendar, utils
+│       ├── components/         # AppShell, LabImport, ReminderSettings, ProPanel, AccountData…
+│       ├── content/comprendre/ # "Learn" guides (fr / en JSON)
+│       ├── lib/                # api, sessionState, store, entitlements, learn, i18n, theme, calendar, utils
 │       ├── locales/            # fr / en UI strings
 │       └── types/index.ts
-└── docs/                       # this documentation
+├── docs/                       # this documentation
+└── docker-compose*.yml, deploy.sh, .env.example, .infisical-identity.env.example
+                                # former Docker Compose deployment, no longer used (kept for reference)
 ```

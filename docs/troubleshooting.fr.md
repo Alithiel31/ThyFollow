@@ -5,7 +5,8 @@
 Ce document revient sur les incidents rencontrés lors de la mise en place de la CI et de la
 suite de tests frontend, avec la démarche de diagnostic suivie — pas seulement le correctif
 final. Objectif : que le prochain contributeur qui touche à ces zones (dépendances de test,
-pipeline CI) ne reparte pas de zéro.
+pipeline CI) ne reparte pas de zéro. La [section 4](#4-production-k3s--diagnostic-rapide) est un
+tableau de diagnostic rapide pour le déploiement de production sur k3s.
 
 ---
 
@@ -187,3 +188,25 @@ l'environnement CI) : `npm ci && npm run lint && npm run build && npm test` pass
 **Leçon pour la suite** : avant d'ajouter ou de monter une dépendance de test/tooling, vérifier
 qu'elle respecte la contrainte Node du projet (`.nvmrc`) — un `npm install` réussi en local ne le
 garantit pas si le poste de dev tourne une version de Node plus récente que la CI.
+
+> **Mise à jour :** le projet est depuis passé à Node 24 (`.nvmrc`, Dockerfiles, CI) : `jsdom` est
+> revenu à sa dernière version majeure (`^30`). `@testing-library/jest-dom` reste épinglé en `6.9.1`
+> (ses versions majeures 7 et 8 sont laissées à une montée de version dédiée). La leçon tient
+> toujours : vérifier `.nvmrc` avant d'ajouter une dépendance.
+
+---
+
+## 4. Production (k3s) : diagnostic rapide
+
+Namespace `thyrotrack` ; ajouter `--context <contexte>` si `kubectl` ne vise pas le cluster.
+
+| Symptôme | Cause probable | Quoi vérifier |
+| --- | --- | --- |
+| `k8s/deploy.sh` s'arrête sur « introuvable … La CI de ce commit a-t-elle fini » | Le job `publish` de ce commit n'a pas fini (ou a échoué) | Le run CI du commit sur `main` ; relancer une fois `publish` vert |
+| `k8s/deploy.sh` s'arrête sur `k8s-local/kustomization.yaml` | Overlay local absent, ou encore avec des valeurs `<…>` | `cp -r k8s-local.example k8s-local` puis le renseigner |
+| Nouveau pod backend bloqué en `Init:0/2`, l'ancien pod sert toujours | L'initContainer `backup` ne démarre pas ou échoue : dossier des dumps absent sur le nœud (`hostPath` de type `Directory`), mauvais propriétaire, ou `pg_dump` ne joint pas la base | `kubectl describe pod -n thyrotrack -l component=backend` (erreurs de volume), `kubectl logs -n thyrotrack <pod> -c backup` |
+| Pod bloqué en `Init:1/2` / `Init:Error` | `migrate` a échoué (`prisma migrate deploy`) | `kubectl logs -n thyrotrack <pod> -c migrate` ; le dump pris juste avant est dans le dossier des dumps |
+| Pod `Running` mais jamais prêt | `/health` répond `503` : la base est injoignable | `kubectl logs -n thyrotrack deploy/backend` ; `pg_hba.conf` et le pare-feu doivent accepter le réseau des pods |
+| `ImagePullBackOff` avec le tag `use-k8s-deploy-sh` | Quelqu'un a lancé `kubectl apply -k k8s/` directement | Redéployer avec `./k8s/deploy.sh` (l'ancien pod est resté en ligne) |
+| Toute modification dans l'app répond `403` « Jeton CSRF invalide ou manquant » | Le cookie `thyro_csrf` manque ou n'est pas renvoyé (vieil onglet, cookie supprimé à la main) | Recharger la page : tout `GET` avec une session repose le cookie. Les scripts doivent passer par `Authorization: Bearer` |
+| Secret modifié mais pas pris en compte | Les pods ne lisent les Secrets qu'au démarrage | `kubectl rollout restart deploy/backend -n thyrotrack` |

@@ -4,76 +4,46 @@
 
 [Back to the README](../README.md)
 
-There are two separate files, read by two separate things:
+Every backend variable is read by `backend/src/config.ts`, which centralises every access to
+`process.env`. Where the values come from depends on where the backend runs:
 
-| File               | Read by                                  | Template               |
-| ------------------ | ---------------------------------------- | ---------------------- |
-| `.env` (root)      | `docker compose` (variable substitution) | `.env.example`         |
-| `backend/.env`     | the backend (`env_file` + `dotenv`)      | `backend/.env.example` |
+| Where                     | Source                                                                    | Template / reference                      |
+| ------------------------- | ------------------------------------------------------------------------- | ----------------------------------------- |
+| Local development         | `backend/.env` (loaded by `dotenv`)                                       | `backend/.env.example`                    |
+| Production (k3s)          | ConfigMap `thyrotrack-config` + Secrets `thyrotrack-env` and `thyrotrack-runtime`, injected with `envFrom` | `k8s/configmap.yaml`, [`k8s/README.md`](../k8s/README.md) |
+| CI / tests                | `DATABASE_URL` of the throwaway database in `.github/workflows/ci.yml`; tests set their own `JWT_SECRET` (`vitest.config.ts`) | —           |
 
-Only `.env.example` files are versioned — never commit a real `.env`.
+Only templates are versioned — never commit a real `.env` or a Secret manifest.
 
-## Root `.env` (Docker Compose)
+## Production (k3s)
 
-| Variable      | Required | Description                                                                                                                 |
-| ------------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `DB_PASSWORD` | ✅       | Password of the PostgreSQL role `thyrotrack_app` on the shared instance (for example `openssl rand -hex 24`). Compose builds `DATABASE_URL` from it. |
-| `PDF_ENCRYPTION_KEY` | ❌ | Forwarded to the backend (see [PDF lab report import](#pdf-lab-report-import)). Empty disables the import. |
-| `ANTHROPIC_API_KEY`  | ❌ | Forwarded to the backend: enables the AI fallback extraction. Empty disables it. |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID` | ❌ | Forwarded to the backend: Pro subscription payments (see [Pro access (Stripe)](#pro-access-stripe)). Empty, payments answer `501`; promo codes still work. |
+| Kubernetes object                  | Created by          | Contains |
+| ---------------------------------- | ------------------- | -------- |
+| ConfigMap `thyrotrack-config`      | `k8s/configmap.yaml` (versioned) | `NODE_ENV=production`, `PORT=3001`, `FRONTEND_URL` (public domain) |
+| Secret `thyrotrack-env`            | by hand (`kubectl create secret`) | the content of `backend/.env` **without** `DATABASE_URL`, `NODE_ENV`, `PORT` and `FRONTEND_URL`: `JWT_SECRET`, `RESEND_*`, `GOOGLE_*`, `TOKEN_ENCRYPTION_KEY`, `APP_URL`… |
+| Secret `thyrotrack-runtime`        | by hand (`kubectl create secret`) | `DATABASE_URL`, `PDF_ENCRYPTION_KEY`, `ANTHROPIC_API_KEY`, and if needed `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID` |
 
-### Production secrets with Infisical (`deploy.sh`)
+The `backup` and `migrate` initContainers only read `DATABASE_URL` from `thyrotrack-runtime`. A
+changed Secret is only read by new pods: run `kubectl rollout restart deploy/backend -n thyrotrack`
+afterwards (the `backup` initContainer takes a dump on that restart too). Commands to create the
+Secrets: [`k8s/README.md`](../k8s/README.md).
 
-On the production host the variables above are **not** read from the root `.env`: `deploy.sh`,
-run from the workstation (Docker targeting the Pi through `DOCKER_HOST` or the active context), logs
-in to Infisical (Machine Identity, Universal Auth) and deploys inside `infisical run`, so the secrets
-exist only in the process environment:
+> The root `.env` / `.env.example` and `.infisical-identity.env.example` belong to the former Docker
+> Compose deployment (`docker-compose.yml`, `deploy.sh`), no longer used.
 
-1. checks that the `sha-<commit>` images of the latest `main` (or of `--tag`) exist on GHCR;
-2. takes a `pg_dump -Fc` of `thyrotrack` on the Pi, over ssh, into `/mnt/storage/backups/pre-deploy`
-   (`--skip-backup` to skip it);
-3. `docker compose pull` then `docker compose up -d`: the `migrate` service runs first, and the
-   backend is only recreated if the migrations succeeded;
-4. waits for the backend healthcheck, then queries the public `/health`, and prints the rollback
-   command (`./deploy.sh --tag <previous version>`);
-5. removes the old `thyfollow` images, keeping the running version and the previous one so that a
-   rollback needs no download (`--no-prune` to keep everything). A failure here never fails the
-   deployment.
-
-Optional variables: `DEPLOY_SSH` (ssh target of the Pi, otherwise derived from the Docker host),
-`DEPLOY_BACKUP_DIR`, `DEPLOY_HEALTH_URL`.
-
-| Infisical secret (project *Shared Keys*, environment `Production`) | Becomes | Notes |
-| --- | --- | --- |
-| `PG_THYROTRACK_PASSWORD` | `DB_PASSWORD` | Renamed by `deploy.sh`: Compose expects `DB_PASSWORD`. |
-| `PDF_ENCRYPTION_KEY`     | `PDF_ENCRYPTION_KEY` | **Required by `deploy.sh`**: 64 hexadecimal characters, otherwise the deployment stops before touching Docker. |
-| `ANTHROPIC_API_KEY`      | `ANTHROPIC_API_KEY`  | Optional: without it the AI fallback is disabled and `deploy.sh` says so. |
-| `STRIPE_SECRET_KEY`      | `STRIPE_SECRET_KEY`  | Optional: Stripe secret (or restricted `rk_…`) key. `sk_test_…` to test, `sk_live_…` in production. |
-| `STRIPE_WEBHOOK_SECRET`  | `STRIPE_WEBHOOK_SECRET` | Optional: the webhook endpoint's `whsec_…` secret (shown by Stripe when the endpoint is created). |
-| `STRIPE_PRICE_ID`        | `STRIPE_PRICE_ID`    | Optional: the `price_…` ID of the recurring Pro price. |
-
-`deploy.sh` reads its credentials from `.infisical-identity.env` (git-ignored; template:
-`.infisical-identity.env.example`): `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID`,
-`INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`, `INFISICAL_API_URL`, `INFISICAL_PROJECT_ID` and optionally
-`INFISICAL_ENV` (`prod` by default). The real file holds a secret and the real tailnet name: never
-commit it. Without Infisical, fill the root `.env` and run `docker compose up -d` as usual.
-
-## Backend (`backend/.env`)
-
-Read by `src/config.ts`, which centralises every access to `process.env`. The Compose file overrides
-`DATABASE_URL`, `NODE_ENV`, `PORT` and `FRONTEND_URL` for the container.
+## Backend variables
 
 ### Core
 
 | Variable        | Required        | Default                  | Description                                                                                                                                       |
 | --------------- | --------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`  | ✅              | —                        | PostgreSQL connection string (used by Prisma). In Compose: `postgresql://thyrotrack_app:${DB_PASSWORD}@host.docker.internal:5432/thyrotrack`.      |
+| `DATABASE_URL`  | ✅              | —                        | PostgreSQL connection string (used by Prisma), for example `postgresql://<role>:<password>@<host>:5432/thyrotrack`. An optional `?schema=` parameter selects the PostgreSQL schema (`public` by default). |
 | `JWT_SECRET`    | ✅ in production | a dev-only value        | Secret that signs session tokens. **In production the server refuses to start if it is missing or shorter than 32 characters**; elsewhere it warns and uses a development value. |
 | `JWT_EXPIRES_IN`| ❌              | `30d`                    | Session token lifetime.                                                                                                                           |
 | `PORT`          | ❌              | `3001`                   | Port the API listens on.                                                                                                                          |
 | `NODE_ENV`      | ❌              | `development`            | `production` enables the production guards (`JWT_SECRET`, `TOKEN_ENCRYPTION_KEY`) and switches the logs to one JSON line per event (pretty-printed otherwise). |
-| `LOG_LEVEL`     | ❌              | `info` (`debug` in dev)  | Minimum level written to the logs: `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`. Every request gets an access-log line and an `X-Request-Id` (echoed in the response, and in the body of a `500`). `/health` is never logged. |
-| `FRONTEND_URL`  | ❌              | `http://localhost:5173`  | CORS allow-list, comma-separated. In Compose: `http://caesura:8082,https://thyrotrack.alithiel31.dev`. Only a safety net in production, where nginx makes everything same-origin. |
+| `LOG_LEVEL`     | ❌              | `info` (`debug` in dev, `silent` under Vitest) | Minimum level written to the logs: `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`. Every request gets an access-log line and an `X-Request-Id` (echoed in the response, and in the body of a `500`). `/health` is never logged. |
+| `FRONTEND_URL`  | ❌              | `http://localhost:5173`  | CORS allow-list, comma-separated. In production (ConfigMap): `https://thyrotrack.alithiel31.dev`. Only a safety net there, where nginx makes everything same-origin. |
 | `APP_URL`       | ❌              | first entry of `FRONTEND_URL` | Canonical public URL of the frontend, used to build the links sent by email (verification, password reset). A single address, unlike `FRONTEND_URL`. |
 
 ### Email (Resend)
@@ -156,7 +126,7 @@ Setting up Stripe:
 
 Recommended order in production: deploy with `STRIPE_SECRET_KEY` and `STRIPE_PRICE_ID`, create the
 webhook endpoint (the URL must be reachable over HTTPS), then add `STRIPE_WEBHOOK_SECRET` and
-redeploy. Stripe only receives the account's email, never any health data. Taxes (Stripe Tax) are
+restart the backend. Stripe only receives the account's email, never any health data. Taxes (Stripe Tax) are
 not enabled.
 
 ### Rate limiting
@@ -168,7 +138,7 @@ not enabled.
 | `AUTH_RATE_LIMIT_WINDOW_MS`  | `900000` (15 min)  | Window of the `/api/auth` limiter                        |
 | `AUTH_RATE_LIMIT_MAX`        | `20`               | Failed attempts per window per IP on `/api/auth` (successful requests are not counted) |
 
-Two dedicated limiters have fixed values in `backend/src/index.ts`: `POST /api/lab-results/import` (20 requests / 15 min, each upload can trigger a paid LLM call) and `POST /api/billing/redeem` (10 requests / 15 min, against promo-code guessing).
+Three dedicated limiters have fixed values in `backend/src/index.ts`: `POST /api/lab-results/import` (20 requests / 15 min, each upload can trigger a paid LLM call), `POST /api/integrations/google-health/resync` (3 requests / hour) and `POST /api/billing/redeem` (10 requests / 15 min, against promo-code guessing); `backend/src/routers/account.router.ts` limits the account export and deletion to 10 requests / 15 min.
 
 ## Frontend
 
@@ -177,9 +147,11 @@ Two dedicated limiters have fixed values in `backend/src/index.ts`: `POST /api/l
 | `VITE_APP_NAME` | Present in `frontend/.env.example` but **read nowhere in the code**; it has no effect.         |
 
 The frontend needs no configuration: it calls the relative path `/api`, which the Vite dev server
-proxies to `http://localhost:3001` in development and nginx proxies to `backend:3001` in production.
+proxies to `http://localhost:3001` in development and nginx proxies to the `backend` Service
+(`http://backend:3001`) in production.
 
 ## GitHub Actions
 
 `ci.yml` needs no repository secret: the migration job starts its own throwaway PostgreSQL service
-container. Dependabot and CodeQL work with the default permissions.
+container, and the `publish` job pushes to GHCR with the built-in `GITHUB_TOKEN`. Dependabot and
+CodeQL work with the default permissions.

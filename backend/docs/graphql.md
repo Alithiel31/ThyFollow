@@ -73,6 +73,10 @@ décodage de `middleware/auth.ts`, mais lève une `GraphQLError` (code
 directement une réponse HTTP — la fonction `context` d'Apollo ne peut que
 `throw`.
 
+Exception : un jeton CSRF absent ou faux (requête par cookie) est refusé **avant** Apollo par le
+middleware `csrfProtection` (`lib/sessionCookie.ts`), avec la réponse REST habituelle
+`403 { "error": "…" }`, pas une `GraphQLError`.
+
 Deux comportements différents à connaître (et à savoir expliquer) :
 - Une erreur levée **dans `context`**, avant que l'exécution de la query ne
   démarre, fait échouer toute la requête HTTP avec le statut porté par
@@ -89,14 +93,15 @@ En production, l'endpoint n'est **pas** joignable par l'URL publique : nginx
 (`frontend/nginx.conf`) ne proxifie que `/api/*` et `/health`, et `/graphql`
 retombe sur le `index.html` de l'application. Il n'est servi que par le
 processus backend lui-même (`:3001`), donc en développement ou depuis le
-réseau Docker interne. C'est voulu pour une démo technique : l'exposer
+cluster (`kubectl port-forward -n thyrotrack svc/backend 3001`). C'est voulu pour une démo technique : l'exposer
 demanderait au minimum une limite de profondeur/complexité des queries.
 
 En développement (`npm run dev`), l'introspection est activée et [Apollo
 Sandbox](https://www.apollographql.com/docs/graphql-software/apollo-sandbox)
 est accessible en pointant un client GraphQL vers `http://localhost:3001/graphql`.
 
-Sans Sandbox, un simple `curl` :
+Sans Sandbox, un simple `curl` (jeton : la valeur du cookie `thyro_session` posé par
+`POST /api/auth/login`) :
 
 ```bash
 curl -X POST http://localhost:3001/graphql \

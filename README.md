@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/Alithiel31/ThyFollow/actions/workflows/ci.yml/badge.svg)](https://github.com/Alithiel31/ThyFollow/actions/workflows/ci.yml)
 
-![Node.js](https://img.shields.io/badge/Node.js-20-339933?logo=node.js&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-24-339933?logo=node.js&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
 ![Express](https://img.shields.io/badge/Express-5-000000?logo=express&logoColor=white)
 ![GraphQL](https://img.shields.io/badge/GraphQL-Apollo%20Server%205-E10098?logo=graphql&logoColor=white)
@@ -12,29 +12,28 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 
-![Docker Compose](https://img.shields.io/badge/Docker%20Compose-self--hosted-2496ED?logo=docker&logoColor=white)
-![Traefik](https://img.shields.io/badge/Traefik-reverse%20proxy-24A1C1?logo=traefikproxy&logoColor=white)
+![Kubernetes](https://img.shields.io/badge/k3s-Kubernetes-FFC61C?logo=k3s&logoColor=black)
+![Traefik](https://img.shields.io/badge/Traefik-ingress-24A1C1?logo=traefikproxy&logoColor=white)
 ![Cloudflare](https://img.shields.io/badge/cloudflared-tunnel-F38020?logo=cloudflare&logoColor=white)
-![Raspberry Pi](https://img.shields.io/badge/Raspberry%20Pi-self--hosted%20host-A22846?logo=raspberrypi&logoColor=white)
 
 A web app for tracking thyroid health, inspired by the Clue app.  
-**Stack**: TypeScript · Express · GraphQL (additive) · Prisma · PostgreSQL · React · Recharts · Docker
+**Stack**: TypeScript · Express · GraphQL (additive) · Prisma · PostgreSQL · React · Recharts · Docker · k3s
 
 ## Table of contents
 
-- [Features](#features)
-- [Architecture](#architecture)
-- [Quick start (local)](#quick-start-local)
-- [Deployment](#deployment-docker-compose-self-hosted)
-- [Project structure](#project-structure)
-- [Database schema](#database-schema)
-- [API Endpoints](#api-endpoints)
-- [Design System](#design-system)
-- [Tech stack](#tech-stack)
-- [Documentation](#documentation)
-- [Contributing](#contributing)
-- [Changelog](#changelog)
-- [License](#license)
+- [Features](#-features)
+- [Architecture](#-architecture)
+- [Quick start (local)](#-quick-start-local)
+- [Deployment](#-deployment-k3s)
+- [Project structure](#-project-structure)
+- [Database schema](#-database-schema)
+- [API Endpoints](#-api-endpoints)
+- [Design System](#-design-system)
+- [Tech stack](#-tech-stack)
+- [Documentation](#-documentation)
+- [Contributing](#-contributing)
+- [Changelog](#-changelog)
+- [License](#-license)
 
 ---
 
@@ -49,6 +48,8 @@ A web app for tracking thyroid health, inspired by the Clue app.
 | **Dashboard** | Medication streak, adherence, averages, next appointment, TSH history |
 | **Profile** | Diagnosis, thyroid status, TSH/FT4/FT3 target ranges set by your doctor |
 | **Email reminders** | Today's log, medication doses, next blood test, appointments — all off by default, in local time |
+| **Learn** | Illustrated guides on the thyroid, treatments and follow-up (bundled with the app, readable offline) and articles published by admins |
+| **Doctor report** | Printable summary of a chosen period (lab results, treatments and adherence, well-being scores, measurements), CSV export |
 | **My data (GDPR)** | Full JSON export of one's data (lab PDFs included) and permanent account deletion (Stripe subscription cancelled) |
 
 ---
@@ -58,49 +59,49 @@ A web app for tracking thyroid health, inspired by the Clue app.
 ```mermaid
 flowchart LR
     UI["Browser"]
-    TR["Traefik<br/>reverse proxy (:8000)"]
+    CF["Cloudflare Tunnel<br/>(cloudflared, in the cluster)"]
 
-    subgraph Host["Docker host (docker-compose.yml)"]
+    subgraph K3S["k3s cluster — namespace thyrotrack"]
+        TR["Traefik<br/>ingress controller"]
         FE["frontend<br/>nginx + React/Vite build<br/>:80"]
         BE["backend<br/>Express + TypeScript<br/>:3001"]
-        FE -- "proxy /api/*" --> BE
+        TR -- "Host: thyrotrack.alithiel31.dev" --> FE
+        FE -- "proxy /api/*, /health" --> BE
     end
 
-    DB[("PostgreSQL 17<br/>shared native instance (outside Docker)")]
-    EXT["Google OAuth · Resend"]
+    DB[("PostgreSQL 17<br/>native, on the node")]
+    EXT["Google OAuth · Resend · Stripe · Anthropic"]
 
-    UI -- "HTTPS · cloudflared" --> TR
-    TR -- "Host: thyrotrack.alithiel31.dev" --> FE
-    BE -- "host.docker.internal:5432" --> DB
-    BE -. "OIDC (Google login) / email sending" .-> EXT
+    UI -- HTTPS --> CF
+    CF --> TR
+    BE -- Prisma --> DB
+    BE -. "OIDC, email, payment, AI fallback" .-> EXT
 ```
 
-The `frontend` container only serves static files (nginx); all `/api/*` requests are proxied
-to `backend` (see `frontend/nginx.conf`), which is the only service that talks to PostgreSQL
-via Prisma. The browser therefore only ever sees a single origin, which avoids any client-side
-CORS configuration in production — `CORS_ORIGIN`/`FRONTEND_URL` remain a safety net in case the
+The `frontend` pod only serves static files (nginx); all `/api/*` requests (and `/health`) are
+proxied to the `backend` Service (see `frontend/nginx.conf`), which is the only component that
+talks to PostgreSQL via Prisma. The browser therefore only ever sees a single origin, which avoids
+any client-side CORS configuration in production — `FRONTEND_URL` remains a safety net in case the
 backend is called directly.
 
-No port is published on the host: `frontend` joins the `traefik-net` network (created by
-Traefik, declared `external: true` in `docker-compose.yml`) and carries `traefik.*` labels that
-route `thyrotrack.alithiel31.dev` to its internal port `80`. Traefik is a service shared across
-several projects on this host, not managed by this repo. PostgreSQL isn't a service of this
-`docker-compose.yml` either: it's a shared instance, also common to several projects on this
-host, reached from the `backend` container via `host.docker.internal` (see `extra_hosts` in
-`docker-compose.yml`).
+Nothing is exposed on a node port: the Cloudflare tunnel forwards to the cluster's Traefik, whose
+`Ingress` (`k8s/ingress.yaml`) routes the public domain to the `frontend` Service. PostgreSQL runs
+natively on the node, outside the cluster; the backend reaches it with the `DATABASE_URL` stored in
+a Kubernetes Secret. Deployment details: [`k8s/README.md`](./k8s/README.md).
 
 ---
 
 ## 🚀 Quick start (local)
 
 ### Prerequisites
-- Node.js 20+
-- PostgreSQL (or Docker)
+- Node.js 24 (see `.nvmrc`)
+- PostgreSQL 17 (or a recent version)
+- `qpdf`, only to run the backend tests or the PDF import locally
 
 ### 1. Clone and install
 ```bash
-git clone <url>
-cd thyro-track
+git clone https://github.com/Alithiel31/ThyFollow.git
+cd ThyFollow
 cd backend && npm install && cd ..
 cd frontend && npm install && cd ..
 ```
@@ -209,9 +210,8 @@ In production, update `GOOGLE_HEALTH_REDIRECT_URI` with the real domain.
 ### 3. Initialize the database
 ```bash
 cd backend
-npx prisma migrate dev --name init
-npx prisma generate              # already run by npm install (postinstall)
-npm run db:seed   # Creates a demo account: demo@thyrotrack.com / demo1234
+npx prisma migrate dev   # applies the existing migrations (prisma/migrations/)
+npm run db:seed          # creates a demo account: demo@thyrotrack.com / demo1234
 ```
 
 ### 4. Run in development
@@ -221,68 +221,36 @@ In two separate terminals:
 cd backend && npm run dev   # http://localhost:3001
 ```
 ```bash
-cd frontend && npm run dev  # http://localhost:5173
+cd frontend && npm run dev  # http://localhost:5173 (proxies /api to :3001)
 ```
+
+More (tests, CI, migrations): [`docs/development.md`](./docs/development.md).
 
 ---
 
-## 🐳 Deployment (Docker Compose, self-hosted)
+## ☸️ Deployment (k3s)
 
-This project's real-world deployment goes through the root `docker-compose.yml`: two services
-(Express backend, frontend served by nginx) built from `backend/Dockerfile` and
-`frontend/Dockerfile`. As of 2026-08-22, PostgreSQL is **no longer** a service in this file —
-the backend connects to a PostgreSQL instance shared with other projects on the same host, and
-the frontend no longer exposes a port: it's routed through a Traefik reverse proxy, itself
-shared as well (see the architecture diagram above). These two external dependencies are
-therefore prerequisites for any deployment with this file as-is:
+Production runs on a single-node **k3s** cluster. CI publishes the images
+`ghcr.io/alithiel31/thyfollow-{backend,frontend}` (amd64 + arm64) with an immutable
+`sha-<commit>` tag on every merge to `main`; the manifests in `k8s/` are applied by
+`k8s/deploy.sh`, never with `kubectl apply -k k8s/` directly.
 
-- a network-reachable PostgreSQL instance, with a database and application role already created;
-- a Traefik instance (Docker provider, `traefik-net` network) already running on the host.
-
-> **Deploying on a host without a shared Traefik or PostgreSQL** (e.g. a fresh host, or an
-> isolated test): this `docker-compose.yml` is no longer self-contained as-is. You'd need to
-> either reintroduce a dedicated `postgres` service and republish a port on `frontend`
-> (`ports: ["8082:80"]`, removing the `traefik.*` labels and the `traefik-net` network), or
-> deploy your own Traefik instance. This isn't documented here since it isn't the configuration
-> actually used for this project — ask if you need it.
-
-### 1. Configure the environment
 ```bash
-cp .env.example .env
-# Fill in DB_PASSWORD: the password for the PostgreSQL application role
-# (e.g. openssl rand -hex 24), already created on the shared instance.
-
-cp backend/.env.example backend/.env
-# Fill in JWT_SECRET (32+ characters), RESEND_API_KEY, and
-# GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET if "Sign in with Google" is used.
-# DATABASE_URL and FRONTEND_URL are already set in docker-compose.yml —
-# adapt them to your own domain and PostgreSQL host before deploying.
+cp -r k8s-local.example k8s-local   # once: node name, dump folder, kubectl context (ignored by Git)
+./k8s/deploy.sh                     # latest version of main
+./k8s/deploy.sh --tag sha-ab12cd3   # a given version (rollback)
+./k8s/deploy.sh --dry-run           # prints the manifests, applies nothing
 ```
 
-### 2. Launch
-```bash
-docker compose up -d                       # arm64 images published to GHCR by CI
-# or, to build from source (other architecture, local changes):
-docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
-```
-> **Production on Caesura (Infisical):** secrets (`DB_PASSWORD`, `PDF_ENCRYPTION_KEY`,
-> `ANTHROPIC_API_KEY`) are not read from `.env`: run `./deploy.sh` instead, which injects them from
-> Infisical (see [environment.md](./docs/environment.md#production-secrets-with-infisical-deploysh)),
-> backs up the database, deploys the latest `main` (or `--tag sha-<commit>` to roll back) and
-> checks the public `/health`.
-> Optional PDF import: set `PDF_ENCRYPTION_KEY` (and `ANTHROPIC_API_KEY` for the AI fallback) in `.env`.
-> Optional card payments for the Pro plan: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID` (see [Pro access and promo codes](#-pro-access-and-promo-codes)).
+Before every backend start, two initContainers run in order: `backup` (`pg_dump` of the database
+to a folder on the node, 10 dumps kept) then `migrate` (`prisma migrate deploy`). If either fails,
+the new pod does not start and the previous one stays online.
 
-The `migrate` service runs `prisma migrate deploy` before every backend (re)creation, and the
-backend only starts once the migrations have succeeded. The backend joins PostgreSQL via `host.docker.internal` (see `extra_hosts` in
-`docker-compose.yml`) — the database must therefore already exist with the application role
-expected by `DATABASE_URL`. The frontend is routed by Traefik based on its `traefik.*` labels
-(a `Host` rule on the configured domain), the backend stays internal on `3001`.
+Prerequisites (PostgreSQL role and database, Secrets to create, dump folder, restore procedure):
+[`k8s/README.md`](./k8s/README.md). Every environment variable: [`docs/environment.md`](./docs/environment.md).
 
-### 3. Seed demo data (optional)
-```bash
-docker compose exec backend npm run db:seed
-```
+> The root `docker-compose.yml` and `deploy.sh` are the **former** Docker Compose deployment, no
+> longer used; they are kept for reference only.
 
 > **Generate a JWT_SECRET:** `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
 
@@ -291,46 +259,45 @@ docker compose exec backend npm run db:seed
 ## 📁 Project structure
 
 ```
-thyro-track/
+ThyFollow/
 ├── backend/
 │   ├── prisma/
 │   │   ├── schema.prisma        # Full data models
+│   │   ├── migrations/          # SQL migrations (prisma migrate)
 │   │   └── seed.ts              # Demo data
+│   ├── prisma.config.ts         # Prisma CLI configuration (schema, migrations, seed)
+│   ├── scripts/                 # e2e-lab-import.sh (PDF import acceptance test)
 │   ├── src/
-│   │   ├── index.ts             # Express entry point
-│   │   ├── lib/                 # Prisma client, i18n, logger, email (Resend), OIDC
-│   │   ├── middleware/
-│   │   │   ├── auth.ts          # JWT middleware
-│   │   │   ├── admin.ts
-│   │   │   ├── asyncHandler.ts
-│   │   │   └── errorHandler.ts
+│   │   ├── index.ts             # Express entry point and middleware chain
+│   │   ├── config.ts            # Environment variables, production guards
+│   │   ├── lib/                 # Prisma, session cookie + CSRF, crypto, OIDC, Google Health, email, PDF import…
+│   │   ├── middleware/          # auth, admin, asyncHandler, errorHandler
 │   │   ├── routers/             # Express route declarations (*.router.ts)
 │   │   ├── controllers/         # Business logic + Zod validation (*.controller.ts)
-│   │   └── graphql/             # POST /graphql endpoint, additive to the REST API — see backend/docs/graphql.md
-│   ├── docs/
-│   │   └── graphql.md           # Why/how of the GraphQL layer (N+1, auth, out of scope)
+│   │   ├── graphql/             # POST /graphql endpoint, additive to the REST API — see backend/docs/graphql.md
+│   │   ├── locales/             # fr / en API messages
+│   │   └── generated/prisma/    # Prisma client (generated by npm install, ignored by Git)
+│   ├── docs/graphql.md          # Why/how of the GraphQL layer (N+1, auth, out of scope)
 │   ├── Dockerfile
 │   └── package.json
 │
 ├── frontend/
 │   ├── src/
-│   │   ├── pages/
-│   │   │   ├── DashboardPage    # Overview
-│   │   │   ├── LogPage          # Daily log (Clue-style)
-│   │   │   ├── LabResultsPage   # Lab results + charts
-│   │   │   ├── MedicationsPage  # Treatments
-│   │   │   ├── AppointmentsPage
-│   │   │   └── ProfilePage
-│   │   ├── lib/
-│   │   │   ├── api.ts           # Typed axios client
-│   │   │   ├── store.ts         # Auth state (Zustand)
-│   │   │   └── utils.ts         # Date/color helpers
+│   │   ├── pages/               # One file per screen (dashboard, log, lab results, medications,
+│   │   │                        # appointments, learn, admin, profile, report, auth screens)
+│   │   ├── components/          # AppShell, LabImport, ReminderSettings, ProPanel…
+│   │   ├── content/comprendre/  # "Learn" guides bundled with the app (fr / en)
+│   │   ├── lib/                 # api (axios), store (Zustand), i18n, theme, calendar, utils
+│   │   ├── locales/             # fr / en UI strings
 │   │   └── types/index.ts       # Shared types + constants
+│   ├── nginx.conf               # Security headers, /api and /health proxy, SPA fallback
 │   ├── Dockerfile
 │   └── package.json
 │
-├── docker-compose.yml            # Backend + Frontend (nginx) — PostgreSQL and Traefik are external
-├── .env.example                  # Variables read by docker-compose.yml
+├── k8s/                          # k3s manifests + deploy.sh (production)
+├── k8s-local.example/            # Template of the local overlay (cluster-specific settings)
+├── docs/                         # Architecture, environment, development, handover, troubleshooting
+├── docker-compose*.yml, deploy.sh # Former Docker Compose deployment (no longer used)
 └── LICENSE
 ```
 
@@ -339,16 +306,24 @@ thyro-track/
 ## 🗃️ Database schema
 
 ```
-User ──┬── UserProfile             (diagnosis, target ranges)
+User ──┬── UserProfile             (diagnosis, target ranges, AI-reading consent)
        ├── DailyEntry[]            (daily log — weight/HR/sleep with source MANUAL|GOOGLE_HEALTH)
        │     └── SymptomLog[]      (custom symptoms)
        ├── LabResult[]             (TSH, FT4, FT3, antibodies, deficiencies)
+       │     └── LabDocument[]     (encrypted PDF of the report, draft until confirmed)
+       ├── PdfPassword[]           (remembered PDF passwords, encrypted)
        ├── Medication[]            (treatments)
-       │     └── MedicationDoseChange[] (dose history, one row per dose from its effective date)
+       │     ├── MedicationDoseChange[] (dose history, one row per dose from its effective date)
+       │     └── MedicationIntake[]     (recorded doses)
        ├── Appointment[]           (medical appointments)
+       ├── OAuthAccount[] · AuthEvent[]  (Google identities, sign-in audit trail)
+       ├── ImportUsage[] · PromoRedemption[]  (Pro: monthly imports, promo codes used)
        ├── GoogleHealthConnection  (encrypted tokens, Pixel Watch sync...)
-       └── NotificationSetting
+       ├── NotificationSetting · ReminderLog[]  (email reminders)
+PromoCode · Article · SymptomLibrary
 ```
+
+Full description: [`docs/architecture.md`](./docs/architecture.md#data-model).
 
 ---
 
@@ -356,10 +331,16 @@ User ──┬── UserProfile             (diagnosis, target ranges)
 
 ```
 POST   /api/auth/register
-POST   /api/auth/login
+POST   /api/auth/verify-email · /resend-verification
+POST   /api/auth/login                       (sets the thyro_session + thyro_csrf cookies)
+POST   /api/auth/logout
+POST   /api/auth/session                     (migrates a legacy Bearer token into the cookie)
+POST   /api/auth/forgot-password · /reset-password
 GET    /api/auth/me
-GET    /api/auth/oidc/google            (redirects to Google — OAuth2 + OpenID Connect)
+GET    /api/auth/oidc/google                 (redirects to Google — OAuth2 + OpenID Connect)
 GET    /api/auth/oidc/google/callback
+POST   /api/auth/oidc/exchange               (one-time code → session cookie)
+POST|DELETE /api/auth/oidc/google/link       (link / unlink Google on an existing account)
 
 GET    /api/entries?from=&to=
 GET    /api/entries/:date
@@ -367,6 +348,7 @@ POST   /api/entries              (upsert by date)
 DELETE /api/entries/:date
 
 GET    /api/lab-results
+GET    /api/lab-results/:id
 POST   /api/lab-results
 PUT    /api/lab-results/:id
 DELETE /api/lab-results/:id
@@ -378,19 +360,20 @@ GET    /api/pdf-passwords                         (labels only — never the sec
 POST   /api/pdf-passwords
 DELETE /api/pdf-passwords/:id
 DELETE /api/pdf-passwords                         (revoke all)
-PUT    /api/profile/ai-extraction-consent         (opt in / out of the AI reading; optional `always`)
 
 POST   /api/billing/checkout                      (Pro plan: returns the Stripe payment page URL)
 POST   /api/billing/portal                        (Stripe customer portal)
 POST   /api/billing/redeem                        (activates Pro access with a promo code)
 POST   /api/webhooks/stripe                       (Stripe webhook, signature verified)
-GET|POST|PATCH /api/admin/promo-codes             (ADMIN: manage promo codes)
+GET|POST /api/admin/promo-codes · PATCH /api/admin/promo-codes/:id   (ADMIN: promo codes)
 
 GET    /api/medications
+GET    /api/medications/intakes
 POST   /api/medications
 PUT    /api/medications/:id
 DELETE /api/medications/:id
-DELETE /api/medications/:id/dose-changes/:changeId  (remove a dose-history row, never the oldest)
+POST|DELETE /api/medications/:id/intake               (record / cancel a dose)
+DELETE /api/medications/:id/dose-changes/:changeId    (remove a dose-history row, never the oldest)
 
 GET    /api/appointments
 POST   /api/appointments
@@ -399,6 +382,8 @@ DELETE /api/appointments/:id
 
 GET    /api/profile
 PUT    /api/profile
+PUT    /api/profile/ai-extraction-consent      (opt in / out of the AI reading; optional `always`)
+GET    /api/profile/security/events            (sign-in audit trail)
 GET    /api/profile/notifications              (email reminder settings)
 PUT    /api/profile/notifications
 
@@ -407,6 +392,10 @@ DELETE /api/account                            (permanent deletion: { password }
 
 GET    /api/analytics/overview?days=90
 GET    /api/analytics/symptoms?days=30
+GET    /api/analytics/report                   (data of the printable report)
+
+GET    /api/articles · /api/articles/:slug     ("Learn" articles and dashboard tips)
+GET    /api/articles/admin/all · POST /api/articles/admin · PUT|DELETE /api/articles/admin/:id  (ADMIN)
 
 POST   /api/integrations/google-health/link      (starts the Pixel Watch/Google Health connection)
 GET    /api/integrations/google-health/callback
@@ -414,17 +403,22 @@ DELETE /api/integrations/google-health/link
 POST   /api/integrations/google-health/resync    (re-reads the last N days, 30 by default, 90 max)
 POST   /api/webhooks/google-health                (Google notifications + subscriber validation handshake)
 
+GET    /health                                    (backend + database, proxied by nginx)
 POST   /graphql                                   (additive to the REST API above, doesn't replace it — see backend/docs/graphql.md ;
                                                    backend only, not proxied by nginx: unreachable through the public URL in production)
 ```
+
+Cookie-authenticated requests that change data must send the `X-CSRF-Token` header (copy of the
+`thyro_csrf` cookie), otherwise `403` — see [`docs/architecture.md`](./docs/architecture.md#authentication).
 
 ---
 
 ## 🎨 Design System
 
-- **Palette**: dark background (#0b0d14), purple accent (#7b61ff), teal (#00d4b4), pink (#ff6b8a)
-- **Typography**: DM Serif Display (headings) + DM Sans (body)
-- **UI**: CSS Modules, mobile-responsive with bottom navigation
+- **Themes**: light by default, dark on demand (Profile), both driven by CSS variables (`frontend/src/index.css`)
+- **Palette**: blue-grey background (`#f3f6fb`), blue accent (`#285ac5`), pastel tones per category
+- **Typography**: Manrope (body), Newsreader (headings), Cormorant Garamond and Inter for the "Learn" guides — self-hosted (`@fontsource`)
+- **UI**: CSS Modules, mobile-responsive with bottom navigation, installable PWA
 
 ---
 
@@ -432,21 +426,21 @@ POST   /graphql                                   (additive to the REST API abov
 
 | Layer | Technology |
 |---|---|
-| Runtime | Node.js 20 |
+| Runtime | Node.js 24 |
 | API | Express 5 + TypeScript |
 | GraphQL API | Apollo Server 5 + DataLoader (additive to REST, technical demo, development only: nginx does not proxy it — see [`backend/docs/graphql.md`](./backend/docs/graphql.md)) |
 | ORM | Prisma 7 (driver `pg`) |
-| Database | PostgreSQL |
-| Auth | JWT (jsonwebtoken) + bcryptjs, OAuth2 + OpenID Connect (Google, via `openid-client`) |
+| Database | PostgreSQL 17 |
+| Auth | JWT in an httpOnly cookie + double-submit CSRF token, bcryptjs, OAuth2 + OpenID Connect (Google, via `openid-client`) |
 | Validation | Zod |
-| Frontend | React 19 + Vite |
+| Frontend | React 19 + Vite (PWA) |
 | State | Zustand + TanStack Query |
 | Charts | Recharts |
-| Routing | React Router 6 |
-| Deployment | Docker Compose (self-hosted, Raspberry Pi) |
-| Reverse proxy | Traefik (shared, `traefik-net`) |
-| Public access | cloudflared (tunnel) |
-| Database (infra) | PostgreSQL 17, shared native instance (outside Docker) |
+| Routing | React Router 7 |
+| Tests | Vitest (+ Testing Library), coverage thresholds enforced in CI |
+| Deployment | k3s (Kubernetes), images on GHCR, `k8s/deploy.sh` |
+| Ingress | Traefik (bundled with k3s) |
+| Public access | cloudflared (Cloudflare tunnel) |
 
 ---
 
@@ -455,10 +449,11 @@ POST   /graphql                                   (additive to the REST API abov
 | Guide | Content |
 |---|---|
 | [`docs/architecture.md`](./docs/architecture.md) | Request path, authentication, Google Health sync, backend layers, data model, repository structure |
-| [`docs/environment.md`](./docs/environment.md) | Every environment variable, for Docker Compose and for the backend |
+| [`docs/environment.md`](./docs/environment.md) | Every environment variable, and where it is set in production (ConfigMap, Secrets) |
 | [`docs/development.md`](./docs/development.md) | Run it locally, database migrations, full route list, tests, CI |
 | [`backend/docs/graphql.md`](./backend/docs/graphql.md) | The additive GraphQL layer (in French) |
 | [`docs/handover-guide.md`](./docs/handover-guide.md) | What runs where, which accesses are needed, how to rebuild from scratch, known risks |
+| [`k8s/README.md`](./k8s/README.md) | k3s deployment: Secrets, local overlay, deploy, pre-migration dumps and restore (in French) |
 | [`docs/troubleshooting.md`](./docs/troubleshooting.md) | Incidents already encountered, with the diagnostic process |
 | [`CONTRIBUTING.md`](./.github/CONTRIBUTING.md) · [`SECURITY.md`](./.github/SECURITY.md) · [`SUPPORT.md`](./.github/SUPPORT.md) · [`CODE_OF_CONDUCT.md`](./.github/CODE_OF_CONDUCT.md) | Community files |
 
@@ -490,7 +485,8 @@ The person enters the code under **Profile → Pro subscription**. Deactivate a 
 Stripe: create a recurring product (→ `STRIPE_PRICE_ID`) and a webhook endpoint
 `https://<domain>/api/webhooks/stripe` subscribed to `checkout.session.completed` and
 `customer.subscription.created|updated|deleted` (→ `STRIPE_WEBHOOK_SECRET`), enable the customer
-portal in the Stripe dashboard, then set the three variables in Infisical. Stripe only receives the
+portal in the Stripe dashboard, then add the three variables to the `thyrotrack-runtime` Secret
+(see [`k8s/README.md`](./k8s/README.md)). Stripe only receives the
 account's email, never any health data. Details: [`docs/environment.md`](./docs/environment.md#pro-access-stripe).
 
 ## 🤝 Contributing

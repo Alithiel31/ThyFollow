@@ -5,6 +5,8 @@
 This document walks through the incidents encountered while setting up CI and the frontend test
 suite, including the diagnostic process followed — not just the final fix. Goal: the next
 contributor touching these areas (test dependencies, CI pipeline) doesn't start from zero.
+[Section 4](#4-production-k3s-quick-diagnostics) is a quick diagnostic table for the production
+deployment on k3s.
 
 ---
 
@@ -181,3 +183,25 @@ environment exactly): `npm ci && npm run lint && npm run build && npm test` all 
 **Lesson for next time**: before adding or bumping a test/tooling dependency, check that it
 respects the project's Node constraint (`.nvmrc`) — a successful local `npm install` doesn't
 guarantee it if the dev machine runs a newer Node version than CI.
+
+> **Update:** the project has since moved to Node 24 (`.nvmrc`, Dockerfiles, CI), so `jsdom` is
+> back on its latest major (`^30`). `@testing-library/jest-dom` stays pinned to `6.9.1` (its 7.x and
+> 8.x majors are left for a dedicated upgrade). The lesson stands: check `.nvmrc` before adding a
+> dependency.
+
+---
+
+## 4. Production (k3s): quick diagnostics
+
+Namespace `thyrotrack`; add `--context <context>` if `kubectl` does not point at the cluster.
+
+| Symptom | Likely cause | What to check |
+| --- | --- | --- |
+| `k8s/deploy.sh` stops with "introuvable … La CI de ce commit a-t-elle fini" | The `publish` job of that commit has not finished (or failed) | The CI run of the commit on `main`; retry once `publish` is green |
+| `k8s/deploy.sh` stops on `k8s-local/kustomization.yaml` | Local overlay missing, or still holding `<…>` placeholders | `cp -r k8s-local.example k8s-local` and fill it in |
+| New backend pod stuck in `Init:0/2`, old pod still serving | `backup` initContainer cannot start or fails: dump folder missing on the node (`hostPath` type `Directory`), wrong owner, or `pg_dump` cannot reach the database | `kubectl describe pod -n thyrotrack -l component=backend` (volume errors), `kubectl logs -n thyrotrack <pod> -c backup` |
+| Pod stuck in `Init:1/2` / `Init:Error` | `migrate` failed (`prisma migrate deploy`) | `kubectl logs -n thyrotrack <pod> -c migrate`; the dump taken just before is in the dump folder |
+| Pod `Running` but never ready | `/health` answers `503`: the database is unreachable | `kubectl logs -n thyrotrack deploy/backend`; `pg_hba.conf` and firewall must accept the pod network |
+| `ImagePullBackOff` with the tag `use-k8s-deploy-sh` | Someone ran `kubectl apply -k k8s/` directly | Redeploy with `./k8s/deploy.sh` (the previous pod stayed online) |
+| Every change in the app answers `403` "Invalid or missing CSRF token" | The `thyro_csrf` cookie is missing or not sent back (old tab, cookie deleted by hand) | Reload the page: any `GET` with a session re-issues the cookie. Scripts should use `Authorization: Bearer` |
+| Secret changed but not taken into account | Pods read Secrets only at start | `kubectl rollout restart deploy/backend -n thyrotrack` |

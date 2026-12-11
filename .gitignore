@@ -7,7 +7,7 @@ coverage/
 !.env.example
 !*/.env.example
 
-# Identité Infisical de deploy.sh (secret + nom du tailnet)
+# Identité Infisical de l'ancien deploy.sh (secret + adresse de l'instance)
 .infisical-identity.env
 
 *.log
@@ -27,6 +27,8 @@ conception/
 
 # Overlay temporaire de k8s/deploy.sh
 /.k8s-deploy.*/
+# Overlay kustomize local (nœud, chemins, contexte) : réglages du cluster, hors dépôt public.
+/k8s-local/
 
 # Client Prisma généré (npx prisma generate)
 backend/src/generated/

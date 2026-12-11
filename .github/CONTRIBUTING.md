@@ -28,9 +28,8 @@ cp backend/.env.example backend/.env
 
 ```bash
 cd backend
-npx prisma migrate dev
-npx prisma generate
-npm run db:seed   # Demo account: demo@thyrotrack.com / demo1234
+npx prisma migrate dev   # applies the migrations (npm install already generated the Prisma client)
+npm run db:seed          # Demo account: demo@thyrotrack.com / demo1234
 ```
 
 Then, in two separate terminals:
@@ -43,13 +42,15 @@ cd backend && npm run dev   # http://localhost:3001
 cd frontend && npm run dev  # http://localhost:5173
 ```
 
-See [`README.md`](../README.md) for the details (optional Google OAuth, Docker Compose
-deployment).
+See [`README.md`](../README.md) and [`docs/development.md`](../docs/development.md) for the
+details (optional Google OAuth, tests, k3s deployment).
 
 ## Reproducing CI locally
 
 The [`ci.yml`](./workflows/ci.yml) workflow runs, on every PR to `main`, lint +
-typecheck/build + tests for both backend and frontend. To reproduce locally:
+typecheck/build + tests with coverage thresholds for both backend and frontend, plus the Docker
+builds, the migrations check and `npm audit`; [`codeql.yml`](./workflows/codeql.yml) runs CodeQL.
+To reproduce locally:
 
 ```bash
 # Backend
@@ -57,19 +58,18 @@ cd backend
 npm run lint
 npm run build   # tsc — typecheck
 npm test        # vitest run (lib/pdfDecrypt tests need qpdf, skipped otherwise)
-npm run test:coverage   # same, with a coverage summary
+npm run test:coverage   # same, with coverage — fails below the thresholds (as in CI)
 
 # Frontend
 cd frontend
 npm run lint
 npm run build   # tsc && vite build — typecheck + build
 npm test        # vitest run
-npm run test:coverage   # same, with a coverage summary
+npm run test:coverage   # same, with coverage — fails below the thresholds (as in CI)
 ```
 
-Node 20 is required (`.nvmrc` at the root): both `package.json` files deliberately pin
-`jsdom`/`@testing-library/jest-dom` to versions compatible with Node 20 (the latest majors of
-these two packages require Node ≥22) — don't bump them without re-checking this constraint, see
+Node 24 is required (`.nvmrc` at the root, same version as the Dockerfiles and CI). Before adding
+or bumping a dependency, check that it supports this Node version — see
 [`docs/troubleshooting.md`](../docs/troubleshooting.md).
 
 ## Opening a Pull Request
@@ -89,9 +89,9 @@ For a bug, include:
 
 - What was expected vs. what happened.
 - Steps to reproduce.
-- `backend` or `frontend` (or both), and the environment (local, Docker Compose).
-- Relevant logs (`docker compose logs backend`, browser console) — **with any token, real
-  email, or health data stripped out.**
+- `backend` or `frontend` (or both), and the environment (local, production).
+- Relevant logs (backend terminal or `kubectl logs -n thyrotrack deploy/backend`, browser console) —
+  **with any token, real email, or health data stripped out.**
 
 Before opening the issue, take a look at [`docs/troubleshooting.md`](../docs/troubleshooting.md): incidents
 already encountered and their diagnosis are documented there.
@@ -99,7 +99,8 @@ already encountered and their diagnosis are documented there.
 ## Secrets and health data
 
 - Never commit a real `.env` file, nor `JWT_SECRET`, `GOOGLE_CLIENT_SECRET`, `RESEND_API_KEY`,
-  or a Postgres password — only `.env.example` files are versioned.
+  or a Postgres password — only `.env.example` files are versioned. Cluster-specific settings
+  (node name, paths, kubectl context) belong in the git-ignored `k8s-local/` overlay.
 - This app handles health data (symptoms, lab results). Never use real personal data in an
   example, a test, an issue, or a screenshot; the demo account created by `npm run db:seed` is
   enough to illustrate a problem.

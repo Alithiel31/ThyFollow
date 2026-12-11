@@ -38,15 +38,14 @@ In scope:
 - The Express backend (`backend/`): REST API, GraphQL endpoint, authentication, Google OIDC and
   Google Health integrations, and their direct dependencies.
 - The React frontend (`frontend/`) and its direct dependencies.
-- The Docker and nginx configuration (`docker-compose.yml`, `frontend/nginx.conf`, the Dockerfiles).
+- The deployment configuration (`k8s/`, `frontend/nginx.conf`, the Dockerfiles).
 - The GitHub Actions workflows (`.github/workflows/`).
 
 Out of scope:
 
 - Third-party services (Google, Resend, Cloudflare) — report them to their own teams.
-- A flaw that requires physical access to the Raspberry Pi hosting the service, or already
-  privileged access to the infrastructure (Tailscale, Cloudflare tunnel, the shared PostgreSQL
-  instance).
+- A flaw that requires physical access to the machine hosting the service, or already privileged
+  access to the infrastructure (cluster, Cloudflare tunnel, PostgreSQL instance).
 - Pure volumetric attacks (flooding): the rate limiting described in
   [architecture.md](../docs/architecture.md) is a mitigation, not a guarantee of absorbing hostile
   traffic — an endpoint that escapes it, however, is in scope.
@@ -57,8 +56,10 @@ Out of scope:
 Before reporting something already covered, a few existing mechanisms (detailed in
 [architecture.md](../docs/architecture.md) and [environment.md](../docs/environment.md)):
 
-- **Authentication** — passwords hashed with bcrypt (cost 12); signed JWTs, and the server refuses to
-  start in production with a `JWT_SECRET` shorter than 32 characters; email verification before the
+- **Authentication** — passwords hashed with bcrypt (cost 12); signed JWTs carried in an `HttpOnly`,
+  `SameSite=Strict` cookie (never readable by JavaScript), and the server refuses to start in
+  production with a `JWT_SECRET` shorter than 32 characters; double-submit CSRF token (`thyro_csrf`
+  cookie copied into `X-CSRF-Token`) required on every cookie-authenticated request that changes data; email verification before the
   first login; Google sign-in through OpenID Connect with state, nonce and PKCE, and a one-time code
   so the session token never travels in a URL; stricter rate limiting on `/api/auth`.
 - **Authorisation** — each data query is scoped to the authenticated user, with an ownership check
@@ -79,12 +80,15 @@ Before reporting something already covered, a few existing mechanisms (detailed 
   subscription from Stripe rather than trusting the payload. Access rights are always checked on the
   server. Promo codes are random, rate-limited (10 attempts / 15 min) and answer with one identical
   error whether a code is unknown, deactivated, expired or exhausted.
-- **Inputs** — request bodies are validated with Zod and sanitised against XSS
-  (`express-xss-sanitizer`); the JSON body parser keeps its default size limit.
+- **Inputs** — request bodies are validated with Zod and stored as typed: XSS protection lives on the
+  rendering side (React escapes every text node, `react-markdown` never injects raw HTML, emails
+  escape the name). The JSON body parser keeps its default size limit; a malformed or too large body
+  answers `400`/`413`.
 - **Headers** — `helmet` on the API; CSP, HSTS, `X-Frame-Options`, `X-Content-Type-Options`,
   `Referrer-Policy` and `Permissions-Policy` set by nginx on the SPA (`frontend/nginx.conf`).
-- **Containers** — the backend runs as the unprivileged `node` user behind `dumb-init`; PostgreSQL is
-  reached through a dedicated role (`thyrotrack_app`), not a superuser.
+- **Containers** — the backend runs as the unprivileged `node` user (uid 1000) behind `dumb-init`;
+  PostgreSQL is reached through a dedicated application role, not a superuser; secrets live in
+  Kubernetes Secrets, never in the repository.
 - **Supply chain** — `npm audit --omit=dev --audit-level=high` blocks the CI on production
   dependencies; CodeQL analyses the code on every push, pull request and weekly; Dependabot opens
   weekly pull requests (major versions are handled by hand).

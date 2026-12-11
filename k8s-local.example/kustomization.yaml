@@ -1,0 +1,28 @@
+# Overlay local : les réglages propres à VOTRE cluster, hors du dépôt public.
+#
+#   cp -r k8s-local.example k8s-local     # k8s-local/ est ignoré par Git
+#
+# puis remplacez les valeurs <…>. k8s/deploy.sh applique k8s-local/ (et non
+# k8s/ directement) en y ajoutant le tag d'image. Il doit rester à la racine du
+# dépôt : un overlay placé DANS k8s/ crée un cycle kustomize.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../k8s
+patches:
+  # Backend : sur le nœud qui héberge PostgreSQL et le dossier des dumps.
+  - target: { kind: Deployment, name: backend }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/nodeSelector
+        value: { kubernetes.io/hostname: <nom-du-noeud> }
+      - op: replace
+        path: /spec/template/spec/volumes/0/hostPath/path
+        value: <dossier-des-dumps-sur-le-noeud>
+  # Frontend : même nœud (facultatif ; supprimez ce patch pour laisser
+  # Kubernetes choisir).
+  - target: { kind: Deployment, name: frontend }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/nodeSelector
+        value: { kubernetes.io/hostname: <nom-du-noeud> }
