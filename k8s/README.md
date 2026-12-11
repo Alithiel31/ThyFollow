@@ -23,7 +23,32 @@ Après un merge sur main et la fin de la CI (job `publish`) :
 
     kubectl rollout restart deploy/backend deploy/frontend -n thyrotrack
 
+## Sauvegarde avant migration
+
+L'initContainer `backup` (`k8s/backend.yaml`) fait un `pg_dump -Fc` de la base
+à chaque création d'un pod backend, **avant** l'initContainer `migrate`. Si le
+dump échoue, la migration n'est pas lancée et l'ancien pod reste en ligne.
+
+- Dumps : `/mnt/storage/backups/thyrotrack-pre-migrate/` sur windstorm,
+  nommés `thyrotrack_<date>_<pod>.dump` ; les 10 plus récents sont gardés
+  (variable `KEEP`).
+- Vérifier le dernier : `kubectl logs -n thyrotrack deploy/backend -c backup`.
+- Restaurer (application arrêtée) :
+
+      kubectl scale deploy/backend -n thyrotrack --replicas=0
+      pg_restore --clean --if-exists -d thyrotrack /mnt/storage/backups/thyrotrack-pre-migrate/<fichier>.dump
+      kubectl scale deploy/backend -n thyrotrack --replicas=1
+
+  Attention : au redémarrage, `migrate` réappliquera la migration fautive ;
+  redéployer d'abord une image qui ne la contient pas.
+
 ## Prérequis côté windstorm
+
+- Dossier des dumps, accessible en écriture à l'utilisateur des pods (uid 1000) :
+
+      sudo install -d -o 1000 -g 1000 -m 700 /mnt/storage/backups/thyrotrack-pre-migrate
+
+  Sans lui, le pod backend reste bloqué en `Init` (volume introuvable).
 
 - Postgres écoute sur `10.10.0.1` et `pg_hba.conf` autorise
   `host thyrotrack thyrotrack_app 10.42.0.0/16 scram-sha-256`.

@@ -1,5 +1,8 @@
-# Backend Express. L'initContainer applique les migrations Prisma avant chaque
-# démarrage : s'il échoue, le nouveau pod ne démarre pas et l'ancien reste en ligne.
+# Backend Express. Deux initContainers avant chaque démarrage, dans l'ordre :
+#   1. backup  : dump de la base (pg_dump -Fc) sur le disque de windstorm ;
+#   2. migrate : migrations Prisma.
+# Si l'un échoue, le nouveau pod ne démarre pas et l'ancien reste en ligne :
+# aucune migration n'est jamais appliquée sans dump préalable.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -21,6 +24,37 @@ spec:
         runAsNonRoot: true
         runAsUser: 1000   # utilisateur "node" de l'image node:alpine
       initContainers:
+        # Équivalent k3s du dump de deploy.sh. La version de pg_dump doit être
+        # au moins celle du serveur (PostgreSQL 17 sur windstorm).
+        - name: backup
+          image: postgres:17-alpine
+          command:
+            - sh
+            - -ec
+            - |
+              # libpq refuse les paramètres propres à Prisma (?schema=...).
+              URL="${DATABASE_URL%%\?*}"
+              FILE="/backups/thyrotrack_$(date +%Y%m%d_%H%M%S)_${HOSTNAME}.dump"
+              # Écrit dans un .tmp puis renomme : un dump interrompu ne passe
+              # jamais pour un dump complet.
+              pg_dump -Fc --dbname="$URL" --file="$FILE.tmp"
+              mv "$FILE.tmp" "$FILE"
+              echo "Dump : $FILE ($(du -h "$FILE" | cut -f1))"
+              # Rétention : les $KEEP dumps les plus récents.
+              ls -1t /backups/thyrotrack_*.dump | tail -n +$((KEEP + 1)) | xargs -r rm -f --
+              rm -f /backups/*.tmp
+          env:
+            - name: KEEP
+              value: "10"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef: { name: thyrotrack-runtime, key: DATABASE_URL }
+          volumeMounts:
+            - name: pre-migrate-backups
+              mountPath: /backups
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 256Mi }
         - name: migrate
           image: ghcr.io/alithiel31/thyfollow-backend:main
           imagePullPolicy: Always
@@ -52,6 +86,14 @@ spec:
           resources:
             requests: { cpu: 50m, memory: 128Mi }
             limits: { memory: 512Mi }
+      volumes:
+        # Dossier créé à la main sur windstorm (voir k8s/README.md). `Directory`
+        # et non `DirectoryOrCreate` : s'il manque, le pod ne démarre pas, au
+        # lieu de migrer sans sauvegarde ou d'écrire dans un dossier root.
+        - name: pre-migrate-backups
+          hostPath:
+            path: /mnt/storage/backups/thyrotrack-pre-migrate
+            type: Directory
 ---
 # Nommé "backend" : nginx (frontend/nginx.conf) proxifie vers http://backend:3001.
 apiVersion: v1
