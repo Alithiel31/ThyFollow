@@ -4,11 +4,10 @@
 // - /learn         : liste (dans l'AppShell)
 // - /learn/:slug   : lecteur plein ecran ; fiche locale, sinon article API
 // - /learn/fin     : ecran de fin du parcours
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import ReactMarkdown from 'react-markdown';
 import {
   ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, Clock, ExternalLink, Search, X,
   Lightbulb, ShieldAlert, TestTube, Pill, Moon, Stethoscope, FlaskConical, Droplet, Activity,
@@ -24,6 +23,10 @@ import {
 import { LogoMark } from '../components/LogoMark';
 import type { LocalizedArticle } from '../types';
 import styles from './ArticlesPage.module.css';
+
+// react-markdown (et la chaîne unified/micromark derrière) pèse ~200 Ko : il
+// n'est chargé qu'à l'ouverture d'un article, pas pour la liste.
+const ReactMarkdown = lazy(() => import('react-markdown'));
 
 const TONE_CLASS: Record<PastelTone, string> = {
   peach: styles.tonePeach,
@@ -590,7 +593,9 @@ function ArticleView({ slug }: { slug: string }) {
           <p className={styles.articleDate}>{formatDate(article.publishedAt)}</p>
         )}
         <div className={styles.markdown}>
-          <ReactMarkdown>{article.content}</ReactMarkdown>
+          <Suspense fallback={null}>
+            <ReactMarkdown>{article.content}</ReactMarkdown>
+          </Suspense>
         </div>
         <p className={styles.readerDisclaimer}>{t('articles.disclaimerView')}</p>
       </article>
