@@ -15,13 +15,24 @@ En attendant la synchronisation Infisical (opérateur déjà installé dans le c
 
 ## Déployer
 
-    kubectl apply -k k8s/
-    kubectl rollout status deploy/backend -n thyrotrack
+Toujours via le script, jamais `kubectl apply -k k8s/` directement :
 
-Les images `:main` sont retirées à chaque démarrage (`imagePullPolicy: Always`).
-Après un merge sur main et la fin de la CI (job `publish`) :
+    k8s/deploy.sh                     # dernière version de main
+    k8s/deploy.sh --tag sha-ab12cd3   # version précise / retour arrière
+    k8s/deploy.sh --dry-run           # affiche les manifestes, n'applique rien
 
-    kubectl rollout restart deploy/backend deploy/frontend -n thyrotrack
+Les images sont épinglées sur le tag immuable `sha-<commit>` publié par le job
+`publish` de la CI (jamais `:main`, qui change à chaque merge) : chaque
+déploiement est reproductible et un retour arrière revient exactement à
+l'image précédente. Le script vérifie que les deux images existent sur GHCR,
+puis applique `k8s/` avec ce tag (overlay kustomize temporaire) et attend la
+fin des rollouts. Version en ligne :
+
+    kubectl get deploy -n thyrotrack -o jsonpath='{..image}'
+
+Un `kubectl apply -k k8s/` direct garde le tag factice `use-k8s-deploy-sh`
+(`kustomization.yaml`) : le nouveau pod ne trouve pas son image et l'ancien
+reste en ligne.
 
 ## Sauvegarde avant migration
 

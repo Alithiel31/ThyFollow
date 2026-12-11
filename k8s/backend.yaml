@@ -56,8 +56,8 @@ spec:
             requests: { cpu: 50m, memory: 64Mi }
             limits: { memory: 256Mi }
         - name: migrate
-          image: ghcr.io/alithiel31/thyfollow-backend:main
-          imagePullPolicy: Always
+          image: ghcr.io/alithiel31/thyfollow-backend
+          imagePullPolicy: IfNotPresent
           command: ["npx", "prisma", "migrate", "deploy"]
           env:
             - name: DATABASE_URL
@@ -65,8 +65,8 @@ spec:
                 secretKeyRef: { name: thyrotrack-runtime, key: DATABASE_URL }
       containers:
         - name: backend
-          image: ghcr.io/alithiel31/thyfollow-backend:main
-          imagePullPolicy: Always
+          image: ghcr.io/alithiel31/thyfollow-backend
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3001
               name: http

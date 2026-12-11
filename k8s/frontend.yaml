@@ -17,8 +17,8 @@ spec:
         kubernetes.io/hostname: windstorm
       containers:
         - name: frontend
-          image: ghcr.io/alithiel31/thyfollow-frontend:main
-          imagePullPolicy: Always
+          image: ghcr.io/alithiel31/thyfollow-frontend
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 80
               name: http
