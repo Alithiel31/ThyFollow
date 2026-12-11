@@ -33,6 +33,14 @@ pas synchronisé avec ces tags.
 
 ### Changed
 
+- Page « Comprendre » : `react-markdown` n'est plus chargé qu'à l'ouverture d'un article publié
+  depuis l'admin (le morceau JS de la page passe de 258 à 143 Ko).
+- Tests backend silencieux : logger muet sous vitest (`LOG_LEVEL=debug npm test` pour le
+  réactiver) et `JWT_SECRET` de test défini dans `vitest.config.ts`.
+- Mises à jour mineures des dépendances (fontsource, react-query, axios, lucide-react, recharts,
+  vite...). `glob` forcé en 14.x sous `workbox-build` (`overrides`) : corrige 4 alertes
+  « moderate » de l'outillage de build.
+
 - **React 18 → 19** (`react`, `react-dom`, `@types/react` 19). Aucun changement de code requis :
   l'application n'utilise aucune API retirée (`defaultProps`, `propTypes`, `ReactDOM.render`...).
 
