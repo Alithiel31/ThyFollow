@@ -19,7 +19,7 @@ const GOOGLE_HEALTH_RESYNC_DAYS = 30;
 
 export function ProfilePage() {
   const { t } = useTranslation();
-  const { user, token, logout, setAuth } = useAuthStore();
+  const { user, logout, setAuth } = useAuthStore();
   const qc = useQueryClient();
   const [form, setForm] = useState<Partial<UserProfile>>({});
   const [dirty, setDirty] = useState(false);
@@ -44,7 +44,7 @@ export function ProfilePage() {
       toast.success(t('profile.linkedAccounts.linkedSuccess'));
       // Le JWT ne change pas ici : on rafraîchit juste `user` pour que
       // `oauthAccounts` reflète le nouveau lien.
-      if (token) authApi.me().then(({ data }) => setAuth(data, token));
+      authApi.me().then(({ data }) => setAuth(data));
     } else if (error === 'conflict') {
       toast.error(t('profile.linkedAccounts.linkConflict'));
     } else {
@@ -65,7 +65,7 @@ export function ProfilePage() {
 
     if (linked) {
       toast.success(t('profile.linkedAccounts.googleHealthLinkedSuccess'));
-      if (token) authApi.me().then(({ data }) => setAuth(data, token));
+      authApi.me().then(({ data }) => setAuth(data));
     } else {
       toast.error(t('profile.linkedAccounts.googleHealthLinkError'));
     }
@@ -106,10 +106,8 @@ export function ProfilePage() {
     try {
       await authApi.unlinkGoogleHealth();
       toast.success(t('profile.linkedAccounts.googleHealthUnlinkedSuccess'));
-      if (token) {
-        const { data } = await authApi.me();
-        setAuth(data, token);
-      }
+      const { data } = await authApi.me();
+      setAuth(data);
     } catch {
       toast.error(t('profile.linkedAccounts.googleHealthUnlinkError'));
     } finally {
@@ -136,10 +134,8 @@ export function ProfilePage() {
     try {
       await authApi.unlinkGoogle();
       toast.success(t('profile.linkedAccounts.unlinkedSuccess'));
-      if (token) {
-        const { data } = await authApi.me();
-        setAuth(data, token);
-      }
+      const { data } = await authApi.me();
+      setAuth(data);
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? t('profile.linkedAccounts.unlinkError');
       toast.error(msg);
@@ -203,8 +199,8 @@ export function ProfilePage() {
       qc.invalidateQueries({ queryKey: ['profile'] });
       // L'import de bilans (LabImport) lit le consentement dans le store
       // d'authentification : on le tient à jour sans attendre un rechargement.
-      if (user && token) {
-        setAuth({ ...user, profile: { ...(user.profile as UserProfile), aiExtractionConsentAt, aiExtractionAlways } }, token);
+      if (user) {
+        setAuth({ ...user, profile: { ...(user.profile as UserProfile), aiExtractionConsentAt, aiExtractionAlways } });
       }
     },
     onError: () => toast.error(t('profile.documents.error')),

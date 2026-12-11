@@ -472,9 +472,11 @@ Manual entry of lab results and the export stay **free**. **PDF lab report impor
 Pro accounts: 3 free imports for life, then a Stripe subscription (cap of 25 imports per month). An
 `ADMIN` account is always Pro. The server is the authority (`402`/`429`); the interface only guides.
 
-Create a promo code (ADMIN account, JWT in `$TOKEN`):
+Create a promo code (ADMIN account, JWT in `$TOKEN`, read from the `thyro_session` cookie set by login):
 
 ```bash
+TOKEN=$(curl -si https://thyrotrack.alithiel31.dev/api/auth/login -H "Content-Type: application/json" \
+  -d '{"email": "admin@example.com", "password": "..."}' | sed -n 's/^set-cookie: thyro_session=\([^;]*\).*/\1/ip')
 curl -X POST https://thyrotrack.alithiel31.dev/api/admin/promo-codes \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"durationDays": 90, "maxRedemptions": 5, "note": "family"}'

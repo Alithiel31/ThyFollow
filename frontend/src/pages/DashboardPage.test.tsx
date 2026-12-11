@@ -65,7 +65,6 @@ beforeEach(() => {
   overviewMock.mockResolvedValue({ data: OVERVIEW });
   useAuthStore.setState({
     user: { id: 'u1', name: 'Alice Martin', email: 'alice@example.com' } as never,
-    token: 'jwt',
     isLoading: false,
   });
   // Seule Date est simulée : les timers réels restent utilisables par

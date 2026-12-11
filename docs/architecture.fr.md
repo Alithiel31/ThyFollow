@@ -86,12 +86,18 @@ sequenceDiagram
     G-->>A: GET /api/auth/oidc/google/callback?code=…
     A-->>B: 302 /oauth/callback?code=<code opaque à usage unique>
     B->>A: POST /api/auth/oidc/exchange {code}
-    A-->>B: JWT
+    A-->>B: Set-Cookie thyro_session (JWT)
 ```
 
-- **JWT** — `Authorization: Bearer <token>`, signé avec `JWT_SECRET` (en production, le serveur refuse
-  de démarrer sous 32 caractères). Le frontend le garde dans `localStorage` (`thyro_token`) et un
-  intercepteur axios l'attache ; tout `401` l'efface et redirige vers `/login`.
+- **JWT** — signé avec `JWT_SECRET` (en production, le serveur refuse de démarrer sous 32 caractères),
+  transporté dans le cookie `thyro_session` : `HttpOnly`, `SameSite=Strict`, `Secure` en production
+  (`backend/src/lib/sessionCookie.ts`). Le JavaScript du frontend ne le voit jamais ; une faille XSS ne
+  peut donc pas l'exfiltrer. Contre le CSRF, une requête authentifiée par cookie qui modifie des données
+  doit recopier dans l'en-tête `X-CSRF-Token` le jeton du cookie lisible `thyro_csrf` (posé avec la
+  session, recopié par le client axios), sinon `403` — middleware `csrfProtection`, monté avant toutes
+  les routes.
+  `Authorization: Bearer <token>` reste accepté pour les clients hors navigateur. Un `401` reçu pendant
+  une session ouverte redirige vers `/login` ; `POST /api/auth/logout` efface le cookie.
 - **Mots de passe** — bcrypt (coût 12), 8 caractères minimum. Un compte créé via Google n'a pas de mot
   de passe local tant que l'utilisateur n'en définit pas un (`User.password` est nullable). Un compte
   ne peut pas se connecter avant d'avoir vérifié son courriel.

@@ -76,7 +76,6 @@ beforeEach(() => {
   notificationsGetMock.mockResolvedValue({ data: REMINDERS_OFF });
   useAuthStore.setState({
     user: { id: 'u1', name: 'Alice Martin', email: 'alice@example.com', hasPassword: true } as never,
-    token: 'jwt',
     isLoading: false,
     logout: logoutMock,
   });

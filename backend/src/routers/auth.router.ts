@@ -14,6 +14,8 @@ router.post('/resend-verification', asyncHandler(authController.resendVerificati
 router.post('/forgot-password', asyncHandler(authController.forgotPassword));
 router.post('/reset-password', asyncHandler(authController.resetPassword));
 router.get('/me', authenticate, asyncHandler(authController.me));
+router.post('/logout', asyncHandler(authController.logout));
+router.post('/session', authenticate, asyncHandler(authController.upgradeSession));
 
 // OpenID Connect / OAuth2 — "Se connecter avec Google"
 router.get('/oidc/google', asyncHandler(oidcController.googleAuthorize));

@@ -28,7 +28,7 @@ function renderAt(url: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useAuthStore.setState({ user: null, token: null, isLoading: true });
+  useAuthStore.setState({ user: null, isLoading: true });
 });
 
 describe('OAuthCallbackPage', () => {
@@ -40,15 +40,10 @@ describe('OAuthCallbackPage', () => {
     expect(exchangeOidcCodeMock).not.toHaveBeenCalled();
   });
 
-  it('exchanges the code, stores the token before calling me(), then redirects to the dashboard', async () => {
+  it('exchanges the code (the backend sets the session cookie), loads the user, then redirects to the dashboard', async () => {
     const user = { id: 'u1', name: 'Alice', email: 'alice@example.com' };
-    exchangeOidcCodeMock.mockResolvedValue({ data: { token: 'jwt-456' } });
-    // authApi.me() lit le token dans localStorage via l'intercepteur axios :
-    // il doit donc y être déjà au moment de l'appel.
-    meMock.mockImplementation(() => {
-      expect(localStorage.getItem('thyro_token')).toBe('jwt-456');
-      return Promise.resolve({ data: user });
-    });
+    exchangeOidcCodeMock.mockResolvedValue({ status: 204 });
+    meMock.mockResolvedValue({ data: user });
 
     renderAt('/oauth/callback?code=one-time-code');
 
@@ -57,17 +52,16 @@ describe('OAuthCallbackPage', () => {
     expect(exchangeOidcCodeMock).toHaveBeenCalledTimes(1);
     expect(exchangeOidcCodeMock).toHaveBeenCalledWith('one-time-code');
     expect(useAuthStore.getState().user).toEqual(user);
-    expect(useAuthStore.getState().token).toBe('jwt-456');
+    // Le JWT n'est plus jamais accessible au JavaScript.
+    expect(localStorage.getItem('thyro_token')).toBeNull();
   });
 
-  it('shows the error state and clears the stored token when the exchange fails', async () => {
-    localStorage.setItem('thyro_token', 'stale-token');
+  it('shows the error state when the exchange fails', async () => {
     exchangeOidcCodeMock.mockRejectedValue(new Error('invalid code'));
 
     renderAt('/oauth/callback?code=bad');
 
     expect(await screen.findByText('auth.oauthCallback.error')).toBeInTheDocument();
-    expect(localStorage.getItem('thyro_token')).toBeNull();
     expect(meMock).not.toHaveBeenCalled();
   });
 });

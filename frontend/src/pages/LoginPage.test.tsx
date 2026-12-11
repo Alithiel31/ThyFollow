@@ -47,14 +47,14 @@ beforeEach(() => {
 
 describe('LoginPage', () => {
   it('logs in and navigates to the dashboard on success', async () => {
-    loginMock.mockResolvedValue({ data: { user: { id: 'user-1' }, token: 'jwt-token' } });
+    loginMock.mockResolvedValue({ data: { user: { id: 'user-1' } } });
     renderLoginPage();
 
     await fillAndSubmit('user@example.com', 'correct-password');
 
     await waitFor(() => expect(screen.getByText('dashboard-screen')).toBeInTheDocument());
     expect(loginMock).toHaveBeenCalledWith('user@example.com', 'correct-password');
-    expect(setAuthMock).toHaveBeenCalledWith({ id: 'user-1' }, 'jwt-token');
+    expect(setAuthMock).toHaveBeenCalledWith({ id: 'user-1' });
   });
 
   it('stays on the login page and does not authenticate on invalid credentials', async () => {

@@ -2,7 +2,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuthStore } from './lib/store';
-import { authApi } from './lib/api';
+import { restoreSession } from './lib/api';
 
 // Pages chargées avec l'application : l'écran de connexion et les écrans du
 // quotidien, visibles dès la première navigation.
@@ -31,9 +31,9 @@ const AdminArticlesPage = lazy(() => import('./pages/AdminArticlesPage').then((m
 const ReportPage = lazy(() => import('./pages/ReportPage').then((m) => ({ default: m.ReportPage })));
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
-  const { token, isLoading } = useAuthStore();
+  const { user, isLoading } = useAuthStore();
   if (isLoading) return <FullScreenLoader />;
-  if (!token) return <Navigate to="/login" replace />;
+  if (!user) return <Navigate to="/login" replace />;
   return <>{children}</>;
 }
 
@@ -59,14 +59,11 @@ function PageLoader() {
 }
 
 export default function App() {
-  const { token, setAuth, setLoading } = useAuthStore();
+  const { setAuth, setLoading } = useAuthStore();
 
-  // Rehydrate user on mount
+  // Retrouve la session (cookie httpOnly) au chargement de l'app
   useEffect(() => {
-    if (!token) { setLoading(false); return; }
-    authApi.me()
-      .then(({ data }) => setAuth(data, token))
-      .catch(() => { setLoading(false); });
+    restoreSession().then((user) => (user ? setAuth(user) : setLoading(false)));
   }, []); // eslint-disable-line
 
   return (

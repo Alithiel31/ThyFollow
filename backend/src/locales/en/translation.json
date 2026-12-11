@@ -1,6 +1,7 @@
 {
   "errors": {
     "tokenMissing": "Missing token",
+    "csrfTokenInvalid": "Invalid or missing CSRF token",
     "tokenInvalid": "Invalid or expired token",
     "emailInUse": "This email is already in use",
     "invalidCredentials": "Incorrect email or password",

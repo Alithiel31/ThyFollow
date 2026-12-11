@@ -44,7 +44,7 @@ export function AccountData() {
     try {
       await accountApi.remove(hasPassword ? { password: secret } : { confirmEmail: secret });
       toast.success(t('profile.data.deleted'));
-      logout();
+      void logout();
     } catch (err) {
       toast.error(apiError(err) ?? t('profile.data.deleteError'));
       setDeleting(false);
