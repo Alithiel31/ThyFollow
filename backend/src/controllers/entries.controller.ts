@@ -5,6 +5,7 @@ import type { TFunction } from 'i18next';
 import { prisma } from '../lib/prisma.js';
 import { AuthRequest } from '../middleware/auth.js';
 import { NotFoundError } from '../lib/errors.js';
+import { routeParam } from '../lib/routeParam.js';
 
 const dateParamSchema = (t: TFunction) => z
   .string()
@@ -107,7 +108,7 @@ export const entriesController = {
 
   // GET /api/entries/:date
   getByDate: async (req: AuthRequest, res: Response): Promise<void> => {
-    const date = dateParamSchema(req.t).parse(req.params.date);
+    const date = dateParamSchema(req.t).parse(routeParam(req, 'date'));
 
     const entry = await prisma.dailyEntry.findUnique({
       where: {
@@ -155,7 +156,7 @@ export const entriesController = {
 
   // DELETE /api/entries/:date
   remove: async (req: AuthRequest, res: Response): Promise<void> => {
-    const date = dateParamSchema(req.t).parse(req.params.date);
+    const date = dateParamSchema(req.t).parse(routeParam(req, 'date'));
 
     const entry = await prisma.dailyEntry.findUnique({
       where: { userId_date: { userId: req.userId!, date: new Date(date) } },

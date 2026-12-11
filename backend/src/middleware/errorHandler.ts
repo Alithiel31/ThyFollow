@@ -42,6 +42,15 @@ export const errorHandler = (
     return;
   }
 
+  // Erreurs HTTP 4xx levées par les middlewares (body-parser : JSON mal formé,
+  // corps trop gros, encodage refusé...) : c'est la requête qui est en cause,
+  // pas le serveur. Elles portent `status` et `expose: true`.
+  const httpError = err as Error & { status?: unknown; expose?: unknown };
+  if (typeof httpError.status === 'number' && httpError.status >= 400 && httpError.status < 500 && httpError.expose === true) {
+    res.status(httpError.status).json({ error: req.t('errors.badRequest') });
+    return;
+  }
+
   // Tout le reste : erreur inattendue, on ne fuite pas le détail au client.
   // `req.log` (pino-http, voir middleware/requestLogger.ts) porte l'identifiant
   // de requête ; absent dans les tests qui montent le routeur sans lui.

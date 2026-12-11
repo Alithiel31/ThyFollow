@@ -5,6 +5,7 @@ import type { TFunction } from 'i18next';
 import { prisma } from '../lib/prisma.js';
 import { AuthRequest } from '../middleware/auth.js';
 import { NotFoundError } from '../lib/errors.js';
+import { routeParam } from '../lib/routeParam.js';
 
 const articleSchema = (t: TFunction) => z.object({
   title: z.string().min(3, t('validation.titleTooShort')),
@@ -57,7 +58,7 @@ export const articlesController = {
   // GET /api/articles/:slug — lecture d'un article publié
   getBySlug: async (req: AuthRequest, res: Response): Promise<void> => {
     const article = await prisma.article.findFirst({
-      where: { slug: req.params.slug, published: true },
+      where: { slug: routeParam(req, 'slug'), published: true },
     });
     if (!article) throw new NotFoundError(req.t('errors.notFound', { resource: req.t('resources.article') }));
     res.json(article);
@@ -89,7 +90,7 @@ export const articlesController = {
   // PUT /api/articles/admin/:id
   update: async (req: AuthRequest, res: Response): Promise<void> => {
     const data = articleSchema(req.t).partial().parse(req.body);
-    const existing = await prisma.article.findUnique({ where: { id: req.params.id } });
+    const existing = await prisma.article.findUnique({ where: { id: routeParam(req, 'id') } });
     if (!existing) throw new NotFoundError(req.t('errors.notFound', { resource: req.t('resources.article') }));
 
     const article = await prisma.article.update({
@@ -106,7 +107,7 @@ export const articlesController = {
 
   // DELETE /api/articles/admin/:id
   remove: async (req: AuthRequest, res: Response): Promise<void> => {
-    const existing = await prisma.article.findUnique({ where: { id: req.params.id } });
+    const existing = await prisma.article.findUnique({ where: { id: routeParam(req, 'id') } });
     if (!existing) throw new NotFoundError(req.t('errors.notFound', { resource: req.t('resources.article') }));
     await prisma.article.delete({ where: { id: existing.id } });
     res.status(204).end();
