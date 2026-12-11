@@ -91,7 +91,7 @@ jobs:
 
   docker:
     name: Docker build (${{ matrix.service }})
-    # Runner ARM natif : on valide l'image arm64 qui tournera sur le Pi,
+    # Runner ARM natif : on valide l'image arm64 (cible principale),
     # et le cache GHA qu'elle remplit sert ensuite au job `publish`.
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15

@@ -24,14 +24,29 @@ pas synchronisé avec ces tags.
   des 7 nouvelles fiches et les sujets grossesse, thyroïdectomie et iode radioactif. Les traductions
   anglaises (`content.en.json`) demandent leur propre relecture, notamment les numéros d'urgence
   et des sources anglophones à la place des sources françaises.
-- Étendre la couverture de tests frontend au-delà des formulaires d'auth/médicaments (LogPage,
-  LabResultsPage, AppointmentsPage, ProfilePage).
+- Étendre la couverture de tests frontend aux pages encore sans test (AppointmentsPage, ReportPage,
+  AdminArticlesPage, ForgotPasswordPage, ResetPasswordPage).
+- Synchroniser automatiquement les Secrets Kubernetes (`thyrotrack-env`, `thyrotrack-runtime`)
+  depuis un gestionnaire de secrets, au lieu de les créer à la main.
 - Suivi d'erreurs en production (Sentry ou équivalent) — aujourd'hui, un crash en prod ne
   remonte que via le logger applicatif, aucune alerte externe.
 - Évaluer la montée de version Prisma 5 → 6 et Express 4 → 5 (aucune faille connue identifiée,
   mais l'écart grandit).
 
 ### Changed
+
+- **Documentation à jour avec le déploiement réel.** README, `docs/` (architecture, environnement,
+  développement, passation, dépannage), `k8s/README.md`, `backend/docs/graphql.md` et les fichiers
+  `.github/` décrivent désormais la production sur k3s (et non plus Docker Compose), le cookie de
+  session avec jeton CSRF, Prisma 7, Express 5, React 19, Node 24, les seuils de couverture, la liste
+  complète des routes et le thème actuel. `docker-compose.yml` et `deploy.sh` à la racine sont
+  signalés comme l'ancien déploiement, conservé pour référence. Ajout d'un tableau de diagnostic
+  rapide pour la production (`docs/troubleshooting.md`, section 4).
+- **Infra anonymisée dans le dépôt public.** Les valeurs propres au cluster (nom du nœud, dossier des
+  dumps, contexte kubectl) sortent des manifestes et de `k8s/deploy.sh` : elles vivent dans un overlay
+  kustomize local `k8s-local/`, ignoré par Git (modèle : `k8s-local.example/`), que `k8s/deploy.sh`
+  exige avant de déployer. La documentation ne cite plus les noms de machines, adresses privées,
+  chemins ni identifiants de l'infra.
 
 - Page « Comprendre » : `react-markdown` n'est plus chargé qu'à l'ouverture d'un article publié
   depuis l'admin (le morceau JS de la page passe de 258 à 143 Ko).
@@ -149,8 +164,8 @@ pas synchronisé avec ces tags.
   `imagePullPolicy: Always`), déployées par `k8s/deploy.sh` (`--tag` pour un retour arrière,
   `--dry-run`), qui vérifie leur présence sur GHCR avant d'appliquer.
 - k3s : un initContainer `backup` fait un `pg_dump` de la base avant l'initContainer `migrate` ; si
-  le dump échoue, aucune migration n'est appliquée (10 dumps gardés dans
-  `/mnt/storage/backups/thyrotrack-pre-migrate/`, dossier à créer sur windstorm — voir `k8s/README.md`).
+  le dump échoue, aucune migration n'est appliquée (10 dumps gardés dans un dossier du nœud, à créer
+  avant le premier déploiement — voir `k8s/README.md`).
 
 - **Dépendances du backend : `npm audit` repasse à zéro faille.** `body-parser` et `multer`
   (déni de service, GHSA-27r3-jxmh-p828, GHSA-q7qp-rjg7-q26m) et `zod` (épuisement mémoire,
@@ -340,17 +355,17 @@ pas synchronisé avec ces tags.
   version en ligne et la précédente (retour arrière sans téléchargement) ; `--no-prune` pour tout
   garder. Un échec du nettoyage ne fait jamais échouer le déploiement.
 - Déploiement continu (déclenché à la main) : `docker-compose.yml` tire les images publiées sur
-  GHCR (`IMAGE_TAG`, `sha-<commit>` ou `main`) au lieu de les construire sur le Pi ;
+  GHCR (`IMAGE_TAG`, `sha-<commit>` ou `main`) au lieu de les construire sur l'hôte ;
   `docker-compose.build.yml` garde la construction depuis les sources. `deploy.sh` déploie le
   dernier `main` (ou `--tag` pour revenir en arrière) : vérification des images, `pg_dump` de la
-  base sur le Pi par ssh, pull, migrations, attente du healthcheck et test du `/health` public.
+  base sur l'hôte par ssh, pull, migrations, attente du healthcheck et test du `/health` public.
 - Service Compose `migrate` : `prisma migrate deploy` tourne dans un conteneur à part avant le
   backend, qui n'est recréé que si les migrations réussissent (l'ancienne version reste en ligne
   sinon). Le `CMD` de l'image backend ne lance plus les migrations.
 - CI : après chaque merge sur `main`, les images backend et frontend sont construites pour
   `linux/arm64` (runner ARM natif) et publiées sur GHCR (`ghcr.io/alithiel31/thyfollow-backend`,
   `…-frontend`), taguées `sha-<commit>` et `main`. Le build Docker des PR tourne lui aussi sur
-  ARM, pour valider l'image qui tournera sur le Pi. Les runs de `main` ne sont plus annulés par
+  ARM, pour valider l'image qui tournera sur l'hôte. Les runs de `main` ne sont plus annulés par
   un merge suivant.
 - Accès Pro à l'import de bilans PDF : la saisie manuelle et l'export restent gratuits ; l'import
   automatique (lecture du PDF + repli IA) est réservé aux comptes Pro, avec 3 imports offerts à vie
@@ -389,7 +404,7 @@ pas synchronisé avec ces tags.
   ou n'est pas une clé de 64 caractères hexadécimaux. `docker-compose.yml` transmet désormais
   `PDF_ENCRYPTION_KEY` et `ANTHROPIC_API_KEY` au backend (facultatives hors `deploy.sh` : sans elles,
   l'import de bilans PDF répond 501). Nouveau modèle `.infisical-identity.env.example`
-  (`.infisical-identity.env` est ignoré par git : il contient un secret et le nom du tailnet).
+  (`.infisical-identity.env` est ignoré par git : il contient un secret et l'adresse de l'instance Infisical).
 - Import de bilans sanguins PDF dans le carnet (`LabResultsPage` → « Importer un bilan PDF ») :
   dépôt par lot (10 fichiers, 10 Mo), PDF protégés par mot de passe pris en charge (mot de passe
   fourni, mémorisé ou date de naissance du profil ; déchiffrement via `qpdf`), extraction par règles
@@ -441,7 +456,7 @@ pas synchronisé avec ces tags.
 - Documents non applicatifs de la racine (`ConceptArt/`, `thyro-track-conceptArt.pdf`, la
   maquette HTML standalone) regroupés sous un unique dossier `Docs/`, ignoré en une seule ligne
   de `.gitignore` au lieu de trois. `thyrotrack_backup_20260822.dump` (un dump PostgreSQL commité
-  par erreur dans l'infra Pi ci-dessous) a été retiré du suivi git et déplacé dans `Docs/` — il
+  par erreur dans l'infra ci-dessous) a été retiré du suivi git et déplacé dans `Docs/` — il
   reste disponible en local, simplement plus versionné.
 - Section déploiement du `README.md` réécrite autour de Docker Compose (le déploiement réel,
   `docker-compose.yml` + Dockerfiles) — elle décrivait encore Railway et des fichiers
@@ -454,7 +469,7 @@ pas synchronisé avec ces tags.
 - Landmarks `<nav>` de l'AppShell (barre latérale desktop / barre basse mobile) distingués par
   un `aria-label` propre.
 - `backend/src/config.ts` : la valeur de repli de `FRONTEND_URL`/`APP_URL` en l'absence de
-  variable d'environnement passe de `http://caesura:8082` (nom d'hôte de déploiement personnel)
+  variable d'environnement passe d'une adresse interne (nom d'hôte de déploiement personnel)
   à `http://localhost:5173`, cohérent avec `.env.example`.
 - `ts-node-dev` (déclaré mais jamais utilisé — le script `dev` tourne sur `tsx watch`) remplacé
   par une dépendance explicite `ts-node`, dont dépendait déjà silencieusement le script
@@ -463,22 +478,22 @@ pas synchronisé avec ces tags.
 ### Fixed
 
 - `frontend/package-lock.json` désynchronisé de `package.json` : `npm ci` échouait
-  immédiatement. Voir [`TROUBLESHOOTING.md#1`](./TROUBLESHOOTING.md#1-npm-ci-échoue-sur-le-frontend-lockfile-désynchronisé).
+  immédiatement. Voir [`TROUBLESHOOTING.md#1`](./docs/troubleshooting.fr.md#1-npm-ci-échoue-sur-le-frontend-lockfile-désynchronisé).
 - Chaque test backend s'exécutait deux fois en CI (`dist/**/*.test.js` compilé scanné en plus de
   `src/**/*.test.ts`). Voir
-  [`TROUBLESHOOTING.md#2`](./TROUBLESHOOTING.md#2-chaque-test-backend-sexécute-deux-fois-en-ci).
+  [`TROUBLESHOOTING.md#2`](./docs/troubleshooting.fr.md#2-chaque-test-backend-sexécute-deux-fois-en-ci).
 - `jsdom@30`/`@testing-library/jest-dom@7` (installés depuis un poste en Node 22) faisaient
   planter Vitest en CI (Node 20). Voir
-  [`TROUBLESHOOTING.md#3`](./TROUBLESHOOTING.md#3-vitest-run-plante-en-ci-après-lajout-des-tests-frontend-node-20-vs-node-22).
+  [`TROUBLESHOOTING.md#3`](./docs/troubleshooting.fr.md#3-vitest-run-plante-en-ci-après-lajout-des-tests-frontend-node-20-vs-node-22).
 
 ### Removed
 
 - `_to_delete/tf-changes.tar.gz` : archive de 26 Ko, explicitement nommée "à supprimer",
   toujours committée depuis son ajout accidentel.
 
-## 2026-08-22 — Bascule infra Pi : PostgreSQL partagé + Traefik
+## 2026-08-22 — Bascule infra : PostgreSQL partagé + Traefik
 
-Consolidation du déploiement sur l'hôte self-hosted (Raspberry Pi), sur deux axes indépendants.
+Consolidation du déploiement sur l'hôte self-hosted, sur deux axes indépendants.
 
 - **Base de données** : le service `postgres` dédié (conteneur `thyrotrack-postgres`,
   PostgreSQL 16) est retiré de `docker-compose.yml`. Le backend se connecte désormais à une

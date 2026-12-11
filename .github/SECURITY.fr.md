@@ -39,14 +39,14 @@ Dans le périmètre :
 - Le backend Express (`backend/`) : API REST, endpoint GraphQL, authentification, intégrations Google
   OIDC et Google Health, et leurs dépendances directes.
 - Le frontend React (`frontend/`) et ses dépendances directes.
-- La configuration Docker et nginx (`docker-compose.yml`, `frontend/nginx.conf`, les Dockerfiles).
+- La configuration de déploiement (`k8s/`, `frontend/nginx.conf`, les Dockerfiles).
 - Les workflows GitHub Actions (`.github/workflows/`).
 
 Hors périmètre :
 
 - Les services tiers (Google, Resend, Cloudflare) — à signaler directement à leurs équipes.
-- Une faille nécessitant un accès physique au Raspberry Pi qui héberge le service, ou un accès déjà
-  privilégié à l'infrastructure (Tailscale, tunnel Cloudflare, instance PostgreSQL partagée).
+- Une faille nécessitant un accès physique à la machine qui héberge le service, ou un accès déjà
+  privilégié à l'infrastructure (cluster, tunnel Cloudflare, instance PostgreSQL).
 - Le volumétrique pur (déni de service par submersion) : la limitation de débit décrite dans
   [architecture.fr.md](../docs/architecture.fr.md) est une atténuation, pas une garantie d'absorber un
   trafic hostile — un endpoint qui y échappe, en revanche, est bien dans le périmètre.
@@ -57,8 +57,11 @@ Hors périmètre :
 Avant de signaler un problème déjà couvert, quelques mécanismes existants (détaillés dans
 [architecture.fr.md](../docs/architecture.fr.md) et [environment.fr.md](../docs/environment.fr.md)) :
 
-- **Authentification** — mots de passe hachés avec bcrypt (coût 12) ; JWT signés, et le serveur refuse de
-  démarrer en production avec un `JWT_SECRET` de moins de 32 caractères ; vérification du courriel avant
+- **Authentification** — mots de passe hachés avec bcrypt (coût 12) ; JWT signés transportés dans un
+  cookie `HttpOnly`, `SameSite=Strict` (jamais lisible par le JavaScript), et le serveur refuse de
+  démarrer en production avec un `JWT_SECRET` de moins de 32 caractères ; jeton CSRF « double-submit »
+  (cookie `thyro_csrf` recopié dans `X-CSRF-Token`) exigé sur toute requête par cookie qui modifie des
+  données ; vérification du courriel avant
   la première connexion ; connexion Google via OpenID Connect avec state, nonce et PKCE, et un code à
   usage unique pour que le jeton de session ne transite jamais dans une URL ; limitation de débit plus
   stricte sur `/api/auth`.
@@ -82,12 +85,15 @@ Avant de signaler un problème déjà couvert, quelques mécanismes existants (d
   relit l'abonnement chez Stripe plutôt que de se fier au contenu reçu. Les droits d'accès sont
   toujours vérifiés côté serveur. Les codes promo sont aléatoires, limités en débit (10 essais /
   15 min) et renvoient une erreur identique qu'un code soit inconnu, désactivé, expiré ou épuisé.
-- **Entrées** — les corps de requête sont validés avec Zod et assainis contre le XSS
-  (`express-xss-sanitizer`) ; l'analyseur JSON garde sa limite de taille par défaut.
+- **Entrées** — les corps de requête sont validés avec Zod et stockés tels que saisis : la protection
+  XSS est côté affichage (React échappe chaque nœud texte, `react-markdown` n'injecte jamais de HTML
+  brut, les emails échappent le nom). L'analyseur JSON garde sa limite de taille par défaut ; un corps
+  mal formé ou trop gros répond `400`/`413`.
 - **En-têtes** — `helmet` côté API ; CSP, HSTS, `X-Frame-Options`, `X-Content-Type-Options`,
   `Referrer-Policy` et `Permissions-Policy` posés par nginx sur la SPA (`frontend/nginx.conf`).
-- **Conteneurs** — le backend tourne sous l'utilisateur non privilégié `node` derrière `dumb-init` ;
-  PostgreSQL est joint par un rôle dédié (`thyrotrack_app`), pas un superutilisateur.
+- **Conteneurs** — le backend tourne sous l'utilisateur non privilégié `node` (uid 1000) derrière
+  `dumb-init` ; PostgreSQL est joint par un rôle applicatif dédié, pas un superutilisateur ; les
+  secrets vivent dans des Secrets Kubernetes, jamais dans le dépôt.
 - **Chaîne d'approvisionnement** — `npm audit --omit=dev --audit-level=high` bloque la CI sur les
   dépendances de production ; CodeQL analyse le code à chaque push, pull request et chaque semaine ;
   Dependabot ouvre des pull requests hebdomadaires (les versions majeures sont traitées à la main).

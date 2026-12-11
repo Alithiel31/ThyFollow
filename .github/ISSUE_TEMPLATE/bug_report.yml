@@ -61,10 +61,10 @@ body:
   - type: textarea
     attributes:
       label: Environment
-      description: Local or Docker Compose, Node version, browser and version.
+      description: Local or production, Node version, browser and version.
 
   - type: textarea
     attributes:
       label: Logs
-      description: Relevant output (`docker compose logs backend`, browser console), with secrets and health data removed.
+      description: Relevant output (backend terminal or `kubectl logs -n thyrotrack deploy/backend`, browser console), with secrets and health data removed.
       render: shell
