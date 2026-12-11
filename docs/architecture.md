@@ -279,7 +279,7 @@ injects raw HTML, emails escape the name).
 
 ## Frontend
 
-React 18 + Vite, installable as a PWA (`vite-plugin-pwa`, `registerType: 'autoUpdate'`). The service
+React 19 + Vite, installable as a PWA (`vite-plugin-pwa`, `registerType: 'autoUpdate'`). The service
 worker precaches the app shell, caches the Google fonts at runtime (cache-first) and **never serves
 `/api` from cache**: health data must always be fresh.
 

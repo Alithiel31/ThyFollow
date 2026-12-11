@@ -33,6 +33,9 @@ pas synchronisé avec ces tags.
 
 ### Changed
 
+- **React 18 → 19** (`react`, `react-dom`, `@types/react` 19). Aucun changement de code requis :
+  l'application n'utilise aucune API retirée (`defaultProps`, `propTypes`, `ReactDOM.render`...).
+
 - **Express 4 → 5** (`@types/express` 5, intégration Apollo `@as-integrations/express5`). Les
   paramètres de route sont lus via `lib/routeParam.ts` (Express 5 les type `string | string[]`) ;
   la query string utilise désormais le parseur « simple » (plus d'objets imbriqués `a[b]=1`).
