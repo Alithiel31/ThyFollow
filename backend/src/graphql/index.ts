@@ -1,7 +1,7 @@
 // src/graphql/index.ts
 import type { Express } from 'express';
 import type { ApolloServer } from '@apollo/server';
-import { expressMiddleware } from '@as-integrations/express4';
+import { expressMiddleware } from '@as-integrations/express5';
 import { createApolloServer } from './server.js';
 import { buildContext } from './context.js';
 import type { GraphQLContext } from './context.js';

@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import { AuthRequest } from '../middleware/auth.js';
 import { NotFoundError } from '../lib/errors.js';
+import { routeParam } from '../lib/routeParam.js';
 
 const createSchema = z.object({
   // Laissé vide, un code lisible est généré (sans caractères ambigus 0/O, 1/I)
@@ -51,7 +52,7 @@ export const adminPromoController = {
   // (l'historique des utilisations est conservé).
   update: async (req: AuthRequest, res: Response): Promise<void> => {
     const { active } = updateSchema.parse(req.body);
-    const existing = await prisma.promoCode.findUnique({ where: { id: req.params.id } });
+    const existing = await prisma.promoCode.findUnique({ where: { id: routeParam(req, 'id') } });
     if (!existing) throw new NotFoundError(req.t('errors.resourceNotFound'));
     const updated = await prisma.promoCode.update({ where: { id: existing.id }, data: { active } });
     res.json(updated);

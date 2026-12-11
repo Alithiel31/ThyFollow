@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import { AuthRequest } from '../middleware/auth.js';
 import { ConflictError, NotFoundError, ValidationError } from '../lib/errors.js';
+import { routeParam } from '../lib/routeParam.js';
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -67,7 +68,7 @@ export const medicationsController = {
 
   update: async (req: AuthRequest, res: Response): Promise<void> => {
     const existing = await prisma.medication.findFirst({
-      where: { id: req.params.id, userId: req.userId },
+      where: { id: routeParam(req, 'id'), userId: req.userId },
       include: { doseChanges: { orderBy: { effectiveFrom: 'desc' }, take: 1 } },
     });
     if (!existing) throw new NotFoundError(req.t('errors.notFound', { resource: req.t('resources.medication') }));
@@ -129,12 +130,12 @@ export const medicationsController = {
   // (jamais la plus ancienne) ; la dose courante suit la ligne la plus récente restante
   removeDoseChange: async (req: AuthRequest, res: Response): Promise<void> => {
     const med = await prisma.medication.findFirst({
-      where: { id: req.params.id, userId: req.userId },
+      where: { id: routeParam(req, 'id'), userId: req.userId },
       include: DOSE_CHANGES_INCLUDE,
     });
     if (!med) throw new NotFoundError(req.t('errors.notFound', { resource: req.t('resources.medication') }));
 
-    const target = med.doseChanges.find((c) => c.id === req.params.changeId);
+    const target = med.doseChanges.find((c) => c.id === routeParam(req, 'changeId'));
     if (!target) throw new NotFoundError(req.t('errors.notFound', { resource: req.t('resources.doseChange') }));
 
     const oldest = med.doseChanges[med.doseChanges.length - 1];
@@ -156,10 +157,10 @@ export const medicationsController = {
 
   remove: async (req: AuthRequest, res: Response): Promise<void> => {
     const existing = await prisma.medication.findFirst({
-      where: { id: req.params.id, userId: req.userId },
+      where: { id: routeParam(req, 'id'), userId: req.userId },
     });
     if (!existing) throw new NotFoundError(req.t('errors.notFound', { resource: req.t('resources.medication') }));
-    await prisma.medication.delete({ where: { id: req.params.id } });
+    await prisma.medication.delete({ where: { id: routeParam(req, 'id') } });
     res.json({ success: true });
   },
 
@@ -176,7 +177,7 @@ export const medicationsController = {
   // POST /api/medications/:id/intake - valide une prise (créneau horaire) pour une date donnée
   markTaken: async (req: AuthRequest, res: Response): Promise<void> => {
     const med = await prisma.medication.findFirst({
-      where: { id: req.params.id, userId: req.userId },
+      where: { id: routeParam(req, 'id'), userId: req.userId },
     });
     if (!med) throw new NotFoundError(req.t('errors.notFound', { resource: req.t('resources.medication') }));
 
@@ -192,7 +193,7 @@ export const medicationsController = {
   // DELETE /api/medications/:id/intake - annule la validation d'une prise
   markUntaken: async (req: AuthRequest, res: Response): Promise<void> => {
     const med = await prisma.medication.findFirst({
-      where: { id: req.params.id, userId: req.userId },
+      where: { id: routeParam(req, 'id'), userId: req.userId },
     });
     if (!med) throw new NotFoundError(req.t('errors.notFound', { resource: req.t('resources.medication') }));
 

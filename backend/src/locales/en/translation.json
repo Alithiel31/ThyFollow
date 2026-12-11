@@ -12,6 +12,7 @@
     "resourceExists": "This resource already exists",
     "resourceNotFound": "Resource not found",
     "invalidDbOperation": "Invalid database operation",
+    "badRequest": "Invalid request",
     "internalError": "Internal server error",
     "invalidPeriod": "Invalid period (from/to in YYYY-MM-DD format)",
     "corsNotAllowed": "Origin not allowed by CORS",

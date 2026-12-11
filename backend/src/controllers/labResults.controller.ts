@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import { AuthRequest } from '../middleware/auth.js';
 import { NotFoundError } from '../lib/errors.js';
+import { routeParam } from '../lib/routeParam.js';
 
 const labSchema = z.object({
   date: z.string(),
@@ -45,7 +46,7 @@ export const labResultsController = {
   // GET /api/lab-results/:id
   getById: async (req: AuthRequest, res: Response): Promise<void> => {
     const result = await prisma.labResult.findFirst({
-      where: { id: req.params.id, userId: req.userId },
+      where: { id: routeParam(req, 'id'), userId: req.userId },
       include: { documents: { select: { id: true } } },
     });
     if (!result) throw new NotFoundError(req.t('errors.notFound', { resource: req.t('resources.labResult') }));
@@ -64,13 +65,13 @@ export const labResultsController = {
   // PUT /api/lab-results/:id
   update: async (req: AuthRequest, res: Response): Promise<void> => {
     const existing = await prisma.labResult.findFirst({
-      where: { id: req.params.id, userId: req.userId },
+      where: { id: routeParam(req, 'id'), userId: req.userId },
     });
     if (!existing) throw new NotFoundError(req.t('errors.notFound', { resource: req.t('resources.labResult') }));
 
     const { date, ...data } = labSchema.partial().parse(req.body);
     const result = await prisma.labResult.update({
-      where: { id: req.params.id },
+      where: { id: routeParam(req, 'id') },
       data: { ...(date && { date: new Date(date) }), ...data },
     });
     res.json(result);
@@ -79,11 +80,11 @@ export const labResultsController = {
   // DELETE /api/lab-results/:id
   remove: async (req: AuthRequest, res: Response): Promise<void> => {
     const existing = await prisma.labResult.findFirst({
-      where: { id: req.params.id, userId: req.userId },
+      where: { id: routeParam(req, 'id'), userId: req.userId },
     });
     if (!existing) throw new NotFoundError(req.t('errors.notFound', { resource: req.t('resources.labResult') }));
 
-    await prisma.labResult.delete({ where: { id: req.params.id } });
+    await prisma.labResult.delete({ where: { id: routeParam(req, 'id') } });
     res.json({ success: true });
   },
 };

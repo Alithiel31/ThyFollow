@@ -9,6 +9,7 @@ import { config } from '../config.js';
 import { AuthRequest } from '../middleware/auth.js';
 import { AppError, NotFoundError } from '../lib/errors.js';
 import { encryptPdfSecret, isPdfEncryptionConfigured } from '../lib/crypto.js';
+import { routeParam } from '../lib/routeParam.js';
 
 const createSchema = z.object({
   label: z.string().trim().min(1).max(60),
@@ -51,7 +52,7 @@ export const pdfPasswordsController = {
 
   // DELETE /api/pdf-passwords/:id
   remove: async (req: AuthRequest, res: Response): Promise<void> => {
-    const existing = await prisma.pdfPassword.findFirst({ where: { id: req.params.id, userId: req.userId } });
+    const existing = await prisma.pdfPassword.findFirst({ where: { id: routeParam(req, 'id'), userId: req.userId } });
     if (!existing) throw new NotFoundError(req.t('errors.notFound', { resource: req.t('resources.pdfPassword') }));
     await prisma.pdfPassword.delete({ where: { id: existing.id } });
     res.json({ success: true });

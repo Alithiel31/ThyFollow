@@ -33,6 +33,10 @@ pas synchronisé avec ces tags.
 
 ### Changed
 
+- **Express 4 → 5** (`@types/express` 5, intégration Apollo `@as-integrations/express5`). Les
+  paramètres de route sont lus via `lib/routeParam.ts` (Express 5 les type `string | string[]`) ;
+  la query string utilise désormais le parseur « simple » (plus d'objets imbriqués `a[b]=1`).
+
 - **SDK Anthropic 0.137 → 1.20** (repli IA de l'import de bilans). Le SDK envoie désormais la
   version d'API `2026-10-21` et la clé en `Authorization: Bearer` (plus `X-Api-Key`). Aucun
   changement de code nécessaire : la requête n'utilisait ni `temperature`/`top_p`/`top_k`, ni
@@ -144,6 +148,9 @@ pas synchronisé avec ces tags.
   XSS corrigés depuis). À retirer dès que ce paquet relève sa dépendance.
 
 ### Fixed
+
+- Un corps JSON mal formé (ou `null`) renvoyait `500` : les erreurs 4xx des middlewares
+  (`body-parser`) gardent désormais leur statut (`400`, `413`...).
 
 - **Déchiffrement des PDF protégés sous Ubuntu 26.04.** Le profil AppArmor de qpdf livré par
   Ubuntu 26.04 ne l'autorise à ouvrir que des `.pdf`, `.json`, `.qdf`, `.in` ou `.out` : le fichier

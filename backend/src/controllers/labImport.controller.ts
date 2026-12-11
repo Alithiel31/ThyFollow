@@ -32,6 +32,7 @@ import { parseLabText, type ParsedLabResult } from '../lib/labExtract/rules.js';
 import { extractWithLlm } from '../lib/labExtract/llm.js';
 import { MARKER_KEYS, type MarkerKey } from '../lib/labExtract/units.js';
 import { getImportAllowance, reserveImport, releaseImport } from '../lib/entitlements.js';
+import { routeParam } from '../lib/routeParam.js';
 
 // Texte minimal pour considérer qu'un PDF a une couche texte exploitable (en
 // dessous : PDF scanné, l'OCR est hors périmètre).
@@ -444,7 +445,7 @@ export const labImportController = {
     const { date, ...data } = confirmSchema.parse(req.body);
     const userId = req.userId!;
     const result = await prisma.$transaction(async (tx) => {
-      const document = await tx.labDocument.findFirst({ where: { id: req.params.docId, userId } });
+      const document = await tx.labDocument.findFirst({ where: { id: routeParam(req, 'docId'), userId } });
       if (!document) throw new NotFoundError(req.t('errors.notFound', { resource: req.t('resources.labResult') }));
       if (document.labResultId) {
         throw new ConflictError(
@@ -462,7 +463,7 @@ export const labImportController = {
 
   // DELETE /api/lab-results/import/:docId — rejette un brouillon non confirmé
   discard: async (req: AuthRequest, res: Response): Promise<void> => {
-    const document = await prisma.labDocument.findFirst({ where: { id: req.params.docId, userId: req.userId } });
+    const document = await prisma.labDocument.findFirst({ where: { id: routeParam(req, 'docId'), userId: req.userId } });
     if (!document) throw new NotFoundError(req.t('errors.notFound', { resource: req.t('resources.labResult') }));
     if (document.labResultId) {
       throw new ConflictError(
@@ -481,7 +482,7 @@ export const labImportController = {
         req.t('errors.labImport.notConfigured')
       );
     }
-    const document = await prisma.labDocument.findFirst({ where: { id: req.params.docId, userId: req.userId } });
+    const document = await prisma.labDocument.findFirst({ where: { id: routeParam(req, 'docId'), userId: req.userId } });
     if (!document) throw new NotFoundError(req.t('errors.notFound', { resource: req.t('resources.labResult') }));
 
     const data = decryptBuffer(Buffer.from(document.dataEnc));

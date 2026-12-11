@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import { AuthRequest } from '../middleware/auth.js';
 import { NotFoundError } from '../lib/errors.js';
+import { routeParam } from '../lib/routeParam.js';
 
 const apptSchema = z.object({
   date: z.string(),
@@ -36,13 +37,13 @@ export const appointmentsController = {
 
   update: async (req: AuthRequest, res: Response): Promise<void> => {
     const existing = await prisma.appointment.findFirst({
-      where: { id: req.params.id, userId: req.userId },
+      where: { id: routeParam(req, 'id'), userId: req.userId },
     });
     if (!existing) throw new NotFoundError(req.t('errors.notFound', { resource: req.t('resources.appointment') }));
 
     const { date, ...data } = apptSchema.partial().parse(req.body);
     const appt = await prisma.appointment.update({
-      where: { id: req.params.id },
+      where: { id: routeParam(req, 'id') },
       data: { ...(date && { date: new Date(date) }), ...data },
     });
     res.json(appt);
@@ -50,10 +51,10 @@ export const appointmentsController = {
 
   remove: async (req: AuthRequest, res: Response): Promise<void> => {
     const existing = await prisma.appointment.findFirst({
-      where: { id: req.params.id, userId: req.userId },
+      where: { id: routeParam(req, 'id'), userId: req.userId },
     });
     if (!existing) throw new NotFoundError(req.t('errors.notFound', { resource: req.t('resources.appointment') }));
-    await prisma.appointment.delete({ where: { id: req.params.id } });
+    await prisma.appointment.delete({ where: { id: routeParam(req, 'id') } });
     res.json({ success: true });
   },
 };
