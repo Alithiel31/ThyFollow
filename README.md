@@ -10,7 +10,7 @@
 ![GraphQL](https://img.shields.io/badge/GraphQL-Apollo%20Server%205-E10098?logo=graphql&logoColor=white)
 ![Prisma](https://img.shields.io/badge/Prisma-7-2D3748?logo=prisma&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
-![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 
 ![Docker Compose](https://img.shields.io/badge/Docker%20Compose-self--hosted-2496ED?logo=docker&logoColor=white)
 ![Traefik](https://img.shields.io/badge/Traefik-reverse%20proxy-24A1C1?logo=traefikproxy&logoColor=white)
@@ -439,7 +439,7 @@ POST   /graphql                                   (additive to the REST API abov
 | Database | PostgreSQL |
 | Auth | JWT (jsonwebtoken) + bcryptjs, OAuth2 + OpenID Connect (Google, via `openid-client`) |
 | Validation | Zod |
-| Frontend | React 18 + Vite |
+| Frontend | React 19 + Vite |
 | State | Zustand + TanStack Query |
 | Charts | Recharts |
 | Routing | React Router 6 |

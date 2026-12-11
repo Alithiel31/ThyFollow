@@ -283,7 +283,7 @@ nœud texte, `react-markdown` n'injecte jamais de HTML brut, les emails échappe
 
 ## Frontend
 
-React 18 + Vite, installable en PWA (`vite-plugin-pwa`, `registerType: 'autoUpdate'`). Le service
+React 19 + Vite, installable en PWA (`vite-plugin-pwa`, `registerType: 'autoUpdate'`). Le service
 worker précache la coquille applicative, met les polices Google en cache à l'exécution
 (cache-first) et **ne sert jamais `/api` depuis le cache** : les données de santé doivent toujours
 être fraîches.
