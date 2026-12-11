@@ -1,6 +1,7 @@
 // src/middleware/auth.ts
 import { Request, Response, NextFunction } from 'express';
 import { verifySessionToken } from '../lib/session.js';
+import { extractSessionToken } from '../lib/sessionCookie.js';
 
 export interface AuthRequest extends Request {
   userId?: string;
@@ -9,16 +10,19 @@ export interface AuthRequest extends Request {
 // Async : la version de session est relue en base à chaque requête (voir
 // lib/session.ts), pour qu'un token révoqué soit refusé immédiatement.
 export const authenticate = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
-  const token = req.headers.authorization?.split(' ')[1];
+  // Cookie httpOnly (navigateur) ou `Authorization: Bearer` (autres clients),
+  // voir lib/sessionCookie.ts. Le jeton CSRF des requêtes par cookie est déjà
+  // vérifié en amont (csrfProtection, monté dans index.ts).
+  const extracted = extractSessionToken(req);
 
-  if (!token) {
+  if (!extracted) {
     res.status(401).json({ error: req.t('errors.tokenMissing') });
     return;
   }
 
   let userId: string | null;
   try {
-    userId = await verifySessionToken(token);
+    userId = await verifySessionToken(extracted.token);
   } catch (err) {
     next(err);
     return;

@@ -51,8 +51,8 @@ des changements sans migration**. Le conteneur applique lui-même les migrations
 
 ### Routes
 
-Tout est sous `/api` sauf `/health` et `/graphql`. Toutes les routes exigent `Authorization: Bearer
-<jwt>` sauf mention « public ».
+Tout est sous `/api` sauf `/health` et `/graphql`. Toutes les routes exigent une session (cookie
+`thyro_session`, ou `Authorization: Bearer <jwt>` hors navigateur) sauf mention « public ».
 
 | Domaine            | Routes                                                                                                                                                              |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

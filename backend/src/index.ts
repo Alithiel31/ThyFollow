@@ -1,6 +1,7 @@
 // src/index.ts
 import express from 'express';
 import cookieParser from 'cookie-parser';
+import { csrfProtection } from './lib/sessionCookie.js';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
@@ -116,11 +117,12 @@ app.post('/api/webhooks/stripe', express.raw({ type: 'application/json' }), stri
 
 app.use(express.json());
 
-// ── Nécessaire pour lire le cookie httpOnly qui porte le state/nonce/PKCE
-// durant le flux OIDC (voir controllers/oidc.controller.ts). L'app n'a pas
-// de session serveur par ailleurs : ce cookie est le seul, et il ne
-// contient rien de sensible côté utilisateur (pas de secret partagé).
+// ── Lit les cookies httpOnly : le JWT de session (lib/sessionCookie.ts) et
+// le state/nonce/PKCE du flux OIDC (controllers/oidc.controller.ts).
 app.use(cookieParser());
+// Jeton CSRF « double-submit » pour toute requête authentifiée par le cookie
+// de session (lib/sessionCookie.ts) : avant toutes les routes, GraphQL compris.
+app.use(csrfProtection);
 
 // Pas de « nettoyage XSS » global des corps de requête : il réécrivait en
 // silence les champs libres (notes du journal, instructions de prise,

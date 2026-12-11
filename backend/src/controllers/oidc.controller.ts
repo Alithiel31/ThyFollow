@@ -17,7 +17,7 @@ import { prisma } from '../lib/prisma.js';
 import { buildGoogleAuthorizationUrl, handleGoogleCallback, type OidcFlowState } from '../lib/oidc.js';
 import { createExchangeCode, consumeExchangeCode } from '../lib/oidcExchange.js';
 import { recordAuthEvent } from '../lib/authEvents.js';
-import { signSessionToken } from '../lib/session.js';
+import { setSessionCookie } from '../lib/sessionCookie.js';
 import { signCookieValue, unsignCookieValue } from '../lib/signedCookie.js';
 import { AppError, ConflictError, NotFoundError, ValidationError } from '../lib/errors.js';
 
@@ -277,7 +277,7 @@ export const oidcController = {
   },
 
   // POST /api/auth/oidc/exchange — échange un code d'usage unique (émis par
-  // handleGoogleLoginCallback) contre le JWT de session applicatif. Évite
+  // handleGoogleLoginCallback) contre le cookie de session applicatif. Évite
   // que le JWT lui-même ne transite dans l'URL de redirection (voir
   // lib/oidcExchange.ts).
   googleExchange: async (req: AuthRequest, res: Response): Promise<void> => {
@@ -290,6 +290,7 @@ export const oidcController = {
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, tokenVersion: true } });
     if (!user) throw new ValidationError(req.t('errors.oidcFlowExpired'));
 
-    res.json({ token: signSessionToken(user) });
+    setSessionCookie(res, user);
+    res.status(204).end();
   },
 };

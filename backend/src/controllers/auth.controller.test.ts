@@ -36,11 +36,13 @@ async function buildApp() {
   const { default: i18next, middleware } = await import('../lib/i18n.js');
   const { default: authRouter } = await import('../routers/auth.router.js');
   const { errorHandler } = await import('../middleware/errorHandler.js');
+  const { csrfProtection } = await import('../lib/sessionCookie.js');
 
   const app = express();
   app.use(express.json());
-  app.use(cookieParser());
   app.use(middleware.handle(i18next));
+  app.use(cookieParser());
+  app.use(csrfProtection);
   app.use('/api/auth', authRouter);
   app.use(errorHandler);
   return app;
@@ -48,6 +50,15 @@ async function buildApp() {
 
 function signToken(userId: string, tv?: number): string {
   return jwt.sign({ userId, ...(tv !== undefined && { tv }) }, JWT_SECRET, { expiresIn: '1h' });
+}
+
+// Valeur du cookie de session posé par la réponse (voir lib/sessionCookie.ts),
+// avec ses attributs, ou null s'il n'y en a pas.
+function sessionCookie(res: request.Response): { value: string; attrs: string } | null {
+  const raw = ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c) => c.startsWith('thyro_session='));
+  if (!raw) return null;
+  const [pair, ...attrs] = raw.split('; ');
+  return { value: decodeURIComponent(pair.slice('thyro_session='.length)), attrs: attrs.join('; ') };
 }
 
 // Empreinte SHA-256 de 'good-token' (valeur de référence fixe : les tests ne
@@ -195,7 +206,7 @@ describe('login', () => {
     expect(res.body.code).toBe('EMAIL_NOT_VERIFIED');
   });
 
-  it('logs in and returns a valid JWT on correct credentials', async () => {
+  it('logs in and sets the JWT in an httpOnly, SameSite=Strict cookie (never in the body)', async () => {
     const hashed = await bcrypt.hash('correct-password', 12);
     prismaMock.user.findUnique.mockResolvedValue({
       id: 'user-1',
@@ -214,8 +225,20 @@ describe('login', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.user.id).toBe('user-1');
-    const decoded = jwt.verify(res.body.token, JWT_SECRET) as { userId: string; tv: number };
+    expect(res.body.token).toBeUndefined();
+    const cookie = sessionCookie(res);
+    expect(cookie).not.toBeNull();
+    expect(cookie!.attrs).toMatch(/HttpOnly/);
+    expect(cookie!.attrs).toMatch(/SameSite=Strict/);
+    expect(cookie!.attrs).toMatch(/Path=\//);
+    expect(cookie!.attrs).toMatch(/Max-Age=\d+/);
+    const decoded = jwt.verify(cookie!.value, JWT_SECRET) as { userId: string; tv: number };
     expect(decoded).toMatchObject({ userId: 'user-1', tv: 3 });
+    // Jeton CSRF posé avec la session, lisible par la page (pas HttpOnly).
+    const csrf = ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c) => c.startsWith('thyro_csrf='));
+    expect(csrf).toMatch(/^thyro_csrf=[0-9a-f]{64};/);
+    expect(csrf).not.toMatch(/HttpOnly/);
+    expect(csrf).toMatch(/Max-Age=\d+/);
   });
 
   it('looks the account up by the normalized email whatever the casing typed', async () => {
@@ -276,7 +299,8 @@ describe('verifyEmail', () => {
 
     expect(res.status).toBe(200);
     expect(prismaMock.user.findUnique).toHaveBeenCalledWith({ where: { verificationToken: GOOD_TOKEN_SHA256 } });
-    expect(typeof res.body.token).toBe('string');
+    expect(res.body.token).toBeUndefined();
+    expect(sessionCookie(res)).not.toBeNull();
     expect(res.body.user.tokenVersion).toBeUndefined();
     expect(prismaMock.user.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ emailVerified: true, verificationToken: null }) })
@@ -454,5 +478,103 @@ describe('me', () => {
     const res = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${signToken('deleted-user')}`);
 
     expect(res.status).toBe(401);
+  });
+});
+
+describe('session cookie', () => {
+  const user = { id: 'user-1', email: 'user@example.com', name: 'User', role: 'USER', password: null, profile: null,
+    oauthAccounts: [], googleHealthConnection: null, proUntil: null, proSource: null, freeImportsUsed: 0, tokenVersion: 0 };
+
+  it('authenticates /me with the session cookie', async () => {
+    prismaMock.user.findUnique.mockResolvedValue(user);
+    const app = await buildApp();
+
+    const res = await request(app).get('/api/auth/me').set('Cookie', `thyro_session=${signToken('user-1', 0)}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.id).toBe('user-1');
+  });
+
+  it('a GET with the session cookie but no CSRF cookie issues one (readable by the page)', async () => {
+    prismaMock.user.findUnique.mockResolvedValue(user);
+    const app = await buildApp();
+
+    const res = await request(app).get('/api/auth/me').set('Cookie', `thyro_session=${signToken('user-1', 0)}`);
+
+    const csrf = ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c) => c.startsWith('thyro_csrf='));
+    expect(csrf).toMatch(/^thyro_csrf=[0-9a-f]{64};/);
+    expect(csrf).not.toMatch(/HttpOnly/);
+    expect(csrf).toMatch(/SameSite=Strict/);
+  });
+
+  it('refuses a state-changing request authenticated by cookie without the CSRF token', async () => {
+    prismaMock.user.findUnique.mockResolvedValue(user);
+    const app = await buildApp();
+
+    const res = await request(app)
+      .post('/api/auth/session')
+      .set('Cookie', [`thyro_session=${signToken('user-1', 0)}`, 'thyro_csrf=abc123']);
+
+    expect(res.status).toBe(403);
+  });
+
+  it('refuses a CSRF header that does not match the CSRF cookie', async () => {
+    prismaMock.user.findUnique.mockResolvedValue(user);
+    const app = await buildApp();
+
+    const res = await request(app)
+      .post('/api/auth/session')
+      .set('Cookie', [`thyro_session=${signToken('user-1', 0)}`, 'thyro_csrf=abc123'])
+      .set('X-CSRF-Token', 'abc124');
+
+    expect(res.status).toBe(403);
+  });
+
+  it('refuses the request when the CSRF cookie is missing, even with a header', async () => {
+    prismaMock.user.findUnique.mockResolvedValue(user);
+    const app = await buildApp();
+
+    const res = await request(app)
+      .post('/api/auth/session')
+      .set('Cookie', `thyro_session=${signToken('user-1', 0)}`)
+      .set('X-CSRF-Token', 'abc123');
+
+    expect(res.status).toBe(403);
+  });
+
+  it('accepts the request when X-CSRF-Token matches the CSRF cookie', async () => {
+    prismaMock.user.findUnique.mockResolvedValue(user);
+    const app = await buildApp();
+
+    const res = await request(app)
+      .post('/api/auth/session')
+      .set('Cookie', [`thyro_session=${signToken('user-1', 0)}`, 'thyro_csrf=abc123'])
+      .set('X-CSRF-Token', 'abc123');
+
+    expect(res.status).toBe(204);
+  });
+
+  it('upgrades a legacy Bearer session into a cookie (no CSRF header needed for Bearer)', async () => {
+    prismaMock.user.findUnique.mockResolvedValue(user);
+    const app = await buildApp();
+
+    const res = await request(app).post('/api/auth/session').set('Authorization', `Bearer ${signToken('user-1', 0)}`);
+
+    expect(res.status).toBe(204);
+    const decoded = jwt.verify(sessionCookie(res)!.value, JWT_SECRET) as { userId: string };
+    expect(decoded.userId).toBe('user-1');
+  });
+
+  it('logout clears the cookie, even without a valid session', async () => {
+    const app = await buildApp();
+
+    const res = await request(app).post('/api/auth/logout');
+
+    expect(res.status).toBe(204);
+    const cookie = sessionCookie(res);
+    expect(cookie!.value).toBe('');
+    expect(cookie!.attrs).toMatch(/Expires=Thu, 01 Jan 1970/);
+    const csrf = ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c) => c.startsWith('thyro_csrf='));
+    expect(csrf).toMatch(/^thyro_csrf=;.*Expires=Thu, 01 Jan 1970/);
   });
 });

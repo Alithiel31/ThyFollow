@@ -117,8 +117,9 @@ If the Raspberry Pi is lost or replaced but the code and the secrets above are a
   Any future dump that holds real data must never be committed: if one is, treat it as disclosed
   to everybody who can read the repository, rotate what needs rotating and purge the history
   (including the pull-request refs, through GitHub support).
-- **Session tokens in `localStorage`** with a 30-day lifetime (`JWT_EXPIRES_IN`) — a cross-site
-  scripting flaw would expose them; the CSP in `frontend/nginx.conf` (`script-src 'self'`) is the mitigation.
+- **Session tokens in an `HttpOnly` cookie** with a 30-day lifetime (`JWT_EXPIRES_IN`) — a cross-site
+  scripting flaw cannot read them, but could still act on the user's behalf while the page is open;
+  the CSP in `frontend/nginx.conf` (`script-src 'self'`) remains the mitigation.
   They can be revoked: incrementing `User.tokenVersion` (done automatically on password reset)
   invalidates every session of that user.
 - **Client IP behind several proxies.** nginx replaces `X-Forwarded-For` with the IP read from

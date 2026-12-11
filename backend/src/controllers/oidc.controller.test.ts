@@ -39,11 +39,13 @@ async function buildApp() {
   const { default: i18next, middleware } = await import('../lib/i18n.js');
   const { default: authRouter } = await import('../routers/auth.router.js');
   const { errorHandler } = await import('../middleware/errorHandler.js');
+  const { csrfProtection } = await import('../lib/sessionCookie.js');
 
   const app = express();
   app.use(express.json());
-  app.use(cookieParser());
   app.use(middleware.handle(i18next));
+  app.use(cookieParser());
+  app.use(csrfProtection);
   app.use('/api/auth', authRouter);
   app.use(errorHandler);
   return app;
@@ -155,8 +157,10 @@ describe('googleCallback — login flow', () => {
     );
 
     const first = await request(app).post('/api/auth/oidc/exchange').send({ code });
-    expect(first.status).toBe(200);
-    const decoded = jwt.verify(first.body.token, JWT_SECRET) as { userId: string; tv: number };
+    expect(first.status).toBe(204);
+    const sessionCookie = ([] as string[]).concat(first.headers['set-cookie'] ?? []).find((c) => c.startsWith('thyro_session='))!;
+    expect(sessionCookie).toMatch(/HttpOnly/);
+    const decoded = jwt.verify(sessionCookie.split(';')[0].slice('thyro_session='.length), JWT_SECRET) as { userId: string; tv: number };
     expect(decoded).toMatchObject({ userId: 'user-123', tv: 0 });
 
     // Usage unique : la seconde tentative avec le même code échoue.

@@ -107,6 +107,17 @@ pas synchronisé avec ces tags.
 
 ### Security
 
+- Session : le JWT ne vit plus dans le `localStorage` du navigateur mais dans un cookie
+  `thyro_session` `HttpOnly`, `SameSite=Strict`, `Secure` en production — une faille XSS ne peut plus
+  l'exfiltrer. Les requêtes authentifiées par cookie qui modifient des données exigent un jeton CSRF
+  « double-submit » : cookie lisible `thyro_csrf` recopié dans l'en-tête `X-CSRF-Token`, sinon `403`. Nouvelles routes `POST /api/auth/logout` (efface le cookie) et
+  `POST /api/auth/session` (migre une fois, sans reconnexion, un jeton resté en `localStorage`).
+  `Authorization: Bearer` reste accepté pour les clients hors navigateur ; login, vérification d'email
+  et échange OIDC ne renvoient plus le jeton dans le corps de la réponse.
+- k3s : un initContainer `backup` fait un `pg_dump` de la base avant l'initContainer `migrate` ; si
+  le dump échoue, aucune migration n'est appliquée (10 dumps gardés dans
+  `/mnt/storage/backups/thyrotrack-pre-migrate/`, dossier à créer sur windstorm — voir `k8s/README.md`).
+
 - **Dépendances du backend : `npm audit` repasse à zéro faille.** `body-parser` et `multer`
   (déni de service, GHSA-27r3-jxmh-p828, GHSA-q7qp-rjg7-q26m) et `zod` (épuisement mémoire,
   GHSA-mrhx-c7xc-m3w5) sont mis à jour. `sanitize-html` est forcé en `^2.18.1` par un `overrides` :

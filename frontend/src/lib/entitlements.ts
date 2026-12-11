@@ -6,11 +6,11 @@ import type { Entitlements } from '../types';
 
 // Recharge l'utilisateur (et donc ses droits) depuis le serveur.
 export function useRefreshUser() {
-  const { token, setAuth } = useAuthStore();
+  const { user, setAuth } = useAuthStore();
   return async () => {
-    if (!token) return;
+    if (!user) return;
     const { data } = await authApi.me();
-    setAuth(data, token);
+    setAuth(data);
   };
 }
 

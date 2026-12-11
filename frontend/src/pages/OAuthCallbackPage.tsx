@@ -4,7 +4,8 @@
 // Le backend a déjà validé l'id_token Google : plutôt que de nous envoyer
 // directement le JWT de session dans l'URL (exposé via historique
 // navigateur, logs serveur/proxy, Referer), il nous donne un code opaque à
-// usage unique, qu'on échange ici contre le vrai JWT via POST /oidc/exchange.
+// usage unique, qu'on échange ici via POST /oidc/exchange : le backend pose
+// alors le cookie de session httpOnly.
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -27,19 +28,12 @@ export function OAuthCallbackPage() {
     if (!code) return;
 
     authApi.exchangeOidcCode(code)
-      .then(({ data: { token } }) => {
-        // authApi.me() lit le token depuis localStorage via l'intercepteur
-        // axios (lib/api.ts) : on doit donc l'y déposer avant l'appel.
-        localStorage.setItem('thyro_token', token);
-        return authApi.me().then(({ data }) => {
-          setAuth(data, token);
-          navigate('/dashboard', { replace: true });
-        });
+      .then(() => authApi.me())
+      .then(({ data }) => {
+        setAuth(data);
+        navigate('/dashboard', { replace: true });
       })
-      .catch(() => {
-        localStorage.removeItem('thyro_token');
-        setExchangeFailed(true);
-      });
+      .catch(() => setExchangeFailed(true));
   }, []); // eslint-disable-line
 
   if (error) {

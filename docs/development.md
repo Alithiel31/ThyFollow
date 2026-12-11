@@ -50,8 +50,8 @@ contains changes that have no migration**. The container applies migrations itse
 
 ### Routes
 
-Everything is under `/api` except `/health` and `/graphql`. All routes need `Authorization: Bearer
-<jwt>` unless marked public.
+Everything is under `/api` except `/health` and `/graphql`. All routes need a session (the `thyro_session`
+cookie, or `Authorization: Bearer <jwt>` outside a browser) unless marked public.
 
 | Area               | Routes                                                                                                                                                              |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -36,7 +36,7 @@ export function LoginPage() {
     setUnverifiedEmail(null);
     try {
       const { data } = await authApi.login(email, password);
-      setAuth(data.user, data.token);
+      setAuth(data.user);
       navigate('/dashboard');
     } catch (err: unknown) {
       const response = (err as { response?: { data?: { error?: string; code?: string } } })?.response;

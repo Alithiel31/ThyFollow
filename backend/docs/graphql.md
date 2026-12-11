@@ -65,7 +65,8 @@ requête, sous peine de mélanger les données de deux utilisateurs.
 
 ## Authentification
 
-Même mécanisme que la REST API : un JWT dans l'en-tête
+Même mécanisme que la REST API : le cookie de session `thyro_session` (avec
+le jeton anti-CSRF `X-CSRF-Token`, vérifié en amont par `csrfProtection`), ou un JWT dans l'en-tête
 `Authorization: Bearer <token>`. `src/graphql/context.ts` reproduit le
 décodage de `middleware/auth.ts`, mais lève une `GraphQLError` (code
 `UNAUTHENTICATED`, avec `extensions.http.status: 401`) plutôt que d'écrire

@@ -1,37 +1,77 @@
 import axios from 'axios';
+import { CSRF_HEADER, isSessionActive, readCsrfToken, setSessionActive } from './sessionState';
 
+// Le JWT de session vit dans un cookie httpOnly posé par le backend (voir
+// backend/src/lib/sessionCookie.ts) : le JavaScript ne le voit jamais, une
+// faille XSS ne peut donc pas l'exfiltrer. Les requêtes sont same-origin
+// (/api est servi par le même nginx), le navigateur joint le cookie seul.
 export const api = axios.create({
   baseURL: '/api',
   headers: { 'Content-Type': 'application/json' },
 });
 
-// Inject JWT token from localStorage
+// Protection CSRF : recopie le jeton du cookie `thyro_csrf` dans l'en-tête
+// attendu par le backend (lu à chaque requête : il change à chaque connexion).
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('thyro_token');
-  if (token) config.headers.Authorization = `Bearer ${token}`;
+  const token = readCsrfToken();
+  if (token) config.headers.set(CSRF_HEADER, token);
   return config;
 });
+
+// Ancienne clé localStorage du JWT, avant le passage au cookie httpOnly.
+// Lue une seule fois pour migrer la session (voir restoreSession), puis effacée.
+const LEGACY_TOKEN_KEY = 'thyro_token';
 
 // Handle 401 globally
 api.interceptors.response.use(
   (res) => res,
   (err) => {
-    if (err.response?.status === 401) {
-      localStorage.removeItem('thyro_token');
+    if (err.response?.status === 401 && isSessionActive()) {
+      setSessionActive(false);
       window.location.href = '/login';
     }
     return Promise.reject(err);
   }
 );
 
+// Retrouve la session au démarrage de l'app : l'utilisateur si le cookie est
+// valide, null sinon. Migre au passage un JWT resté en localStorage vers le
+// cookie httpOnly. Une seule exécution par chargement de page : le double
+// appel des effets en StrictMode (dev) ne doit pas lancer deux migrations
+// concurrentes, dont l'une verrait déjà le localStorage vidé.
+let sessionRestore: Promise<import('../types').User | null> | null = null;
+
+export function restoreSession(): Promise<import('../types').User | null> {
+  sessionRestore ??= (async () => {
+    const legacyToken = localStorage.getItem(LEGACY_TOKEN_KEY);
+    if (legacyToken) {
+      localStorage.removeItem(LEGACY_TOKEN_KEY);
+      // Corps `{}` et non `null` : express.json() refuse un JSON `null`.
+      await api.post('/auth/session', {}, { headers: { Authorization: `Bearer ${legacyToken}` } }).catch(() => undefined);
+    }
+    try {
+      const { data } = await api.get<import('../types').User>('/auth/me');
+      return data;
+    } catch {
+      return null;
+    }
+  })();
+  return sessionRestore;
+}
+
+// Tests uniquement.
+export function resetSessionRestoreForTests(): void {
+  sessionRestore = null;
+}
+
 // ── Auth
 export const authApi = {
   login: (email: string, password: string) =>
-    api.post<{ user: import('../types').User; token: string }>('/auth/login', { email, password }),
+    api.post<{ user: import('../types').User }>('/auth/login', { email, password }),
   register: (data: { email: string; password: string; name: string; birthDate?: string }) =>
     api.post<{ message: string }>('/auth/register', data),
   verifyEmail: (token: string) =>
-    api.post<{ user: import('../types').User; token: string }>('/auth/verify-email', { token }),
+    api.post<{ user: import('../types').User }>('/auth/verify-email', { token }),
   resendVerification: (email: string) =>
     api.post<{ message: string }>('/auth/resend-verification', { email }),
   forgotPassword: (email: string) =>
@@ -47,11 +87,11 @@ export const authApi = {
   linkGoogle: () => api.post<{ url: string }>('/auth/oidc/google/link'),
   unlinkGoogle: () => api.delete<{ message: string }>('/auth/oidc/google/link'),
   // Échange le code opaque à usage unique reçu sur /oauth/callback?code=...
-  // contre le JWT de session (voir backend oidc.controller.ts#googleExchange).
-  exchangeOidcCode: (code: string) => api.post<{ token: string }>('/auth/oidc/exchange', { code }),
+  // contre le cookie de session (voir backend oidc.controller.ts#googleExchange).
+  exchangeOidcCode: (code: string) => api.post('/auth/oidc/exchange', { code }),
   // Connexion/déconnexion Google Health (poids/FC/sommeil, ex: Pixel Watch)
   // — voir backend googleHealth.controller.ts. Même logique que
-  // linkGoogle/unlinkGoogle : POST pour transporter le header Authorization,
+  // linkGoogle/unlinkGoogle : POST authentifié,
   // navigation plein-page ensuite faite par le frontend.
   linkGoogleHealth: () => api.post<{ url: string }>('/integrations/google-health/link'),
   unlinkGoogleHealth: () => api.delete<{ message: string }>('/integrations/google-health/link'),

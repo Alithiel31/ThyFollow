@@ -121,8 +121,9 @@ Si le Raspberry Pi est perdu ou remplacé mais que le code et les secrets ci-des
   jamais être commité : si c'est le cas, le considérer comme divulgué à toute personne pouvant lire
   le dépôt, renouveler ce qui doit l'être et purger l'historique (y compris les références des
   pull requests, via le support GitHub).
-- **Jetons de session dans `localStorage`**, valables 30 jours (`JWT_EXPIRES_IN`) — une faille XSS les
-  exposerait ; la CSP de `frontend/nginx.conf` (`script-src 'self'`) est la parade. Ils sont révocables :
+- **Jetons de session dans un cookie `HttpOnly`**, valables 30 jours (`JWT_EXPIRES_IN`) — une faille XSS
+  ne peut pas les lire, mais pourrait encore agir au nom de l'utilisateur tant que la page est ouverte ;
+  la CSP de `frontend/nginx.conf` (`script-src 'self'`) reste la parade. Ils sont révocables :
   incrémenter `User.tokenVersion` (fait automatiquement à la réinitialisation du mot de passe) invalide
   toutes les sessions de l'utilisateur.
 - **IP du client derrière plusieurs proxys.** nginx remplace `X-Forwarded-For` par l'IP lue dans

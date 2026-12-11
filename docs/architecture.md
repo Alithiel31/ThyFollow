@@ -85,12 +85,18 @@ sequenceDiagram
     G-->>A: GET /api/auth/oidc/google/callback?code=…
     A-->>B: 302 /oauth/callback?code=<one-time opaque code>
     B->>A: POST /api/auth/oidc/exchange {code}
-    A-->>B: JWT
+    A-->>B: Set-Cookie thyro_session (JWT)
 ```
 
-- **JWT** — `Authorization: Bearer <token>`, signed with `JWT_SECRET` (the server refuses to start in
-  production with fewer than 32 characters). The frontend keeps it in `localStorage` (`thyro_token`)
-  and an axios interceptor attaches it; any `401` clears it and redirects to `/login`.
+- **JWT** — signed with `JWT_SECRET` (the server refuses to start in production with fewer than 32
+  characters), carried in the `thyro_session` cookie: `HttpOnly`, `SameSite=Strict`, `Secure` in
+  production (`backend/src/lib/sessionCookie.ts`). The frontend's JavaScript never sees it, so a
+  cross-site scripting flaw cannot exfiltrate it. Against CSRF, a cookie-authenticated request that
+  changes data must copy the token of the readable `thyro_csrf` cookie (set with the session, copied by
+  the axios client) into the `X-CSRF-Token` header, otherwise `403` — `csrfProtection` middleware,
+  mounted before every route.
+  `Authorization: Bearer <token>` is still accepted for non-browser clients. A `401` received while a
+  session is open redirects to `/login`; `POST /api/auth/logout` clears the cookie.
 - **Passwords** — bcrypt (cost 12), 8 characters minimum. An account created through Google has no
   local password until the user sets one (`User.password` is nullable). An account cannot log in
   before its email is verified.

@@ -472,9 +472,11 @@ réservé aux comptes Pro : 3 imports offerts à vie, puis un abonnement Stripe 
 imports par mois). Un compte `ADMIN` est toujours Pro. Le serveur fait foi (402/429) ; l'interface
 ne fait qu'orienter.
 
-Créer un code promo (compte ADMIN, jeton JWT dans `$TOKEN`) :
+Créer un code promo (compte ADMIN, jeton JWT dans `$TOKEN`, lu dans le cookie `thyro_session` posé par la connexion) :
 
 ```bash
+TOKEN=$(curl -si https://thyrotrack.alithiel31.dev/api/auth/login -H "Content-Type: application/json" \
+  -d '{"email": "admin@example.com", "password": "..."}' | sed -n 's/^set-cookie: thyro_session=\([^;]*\).*/\1/ip')
 curl -X POST https://thyrotrack.alithiel31.dev/api/admin/promo-codes \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"durationDays": 90, "maxRedemptions": 5, "note": "famille"}'

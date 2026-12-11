@@ -10,6 +10,7 @@ import { AppError, NotFoundError } from '../lib/errors.js';
 import { decryptBuffer, isPdfEncryptionConfigured } from '../lib/crypto.js';
 import { getStripe, isStripeConfigured } from '../lib/stripe.js';
 import { logger } from '../lib/logger.js';
+import { clearSessionCookie } from '../lib/sessionCookie.js';
 
 const deleteSchema = z.object({
   // Compte avec mot de passe local : le mot de passe
@@ -164,6 +165,7 @@ export const accountController = {
       prisma.user.delete({ where: { id: user.id } }),
     ]);
     logger.info('Compte supprimé à la demande de son titulaire', { userId: user.id });
+    clearSessionCookie(res);
     res.status(204).end();
   },
 };

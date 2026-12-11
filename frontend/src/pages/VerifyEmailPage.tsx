@@ -25,7 +25,7 @@ export function VerifyEmailPage() {
     if (!token) return;
     authApi.verifyEmail(token)
       .then(({ data }) => {
-        setAuth(data.user, data.token);
+        setAuth(data.user);
         setResult('success');
         setTimeout(() => navigate('/dashboard'), 1500);
       })

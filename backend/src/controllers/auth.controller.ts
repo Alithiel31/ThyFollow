@@ -6,7 +6,8 @@ import { z } from 'zod';
 import type { TFunction } from 'i18next';
 import { prisma } from '../lib/prisma.js';
 import { AuthRequest } from '../middleware/auth.js';
-import { signSessionToken, hashOneTimeToken } from '../lib/session.js';
+import { hashOneTimeToken } from '../lib/session.js';
+import { setSessionCookie, clearSessionCookie } from '../lib/sessionCookie.js';
 import { ConflictError, AuthenticationError, EmailNotVerifiedError, ValidationError, NotFoundError } from '../lib/errors.js';
 import { getEntitlements } from '../lib/entitlements.js';
 import { sendVerificationEmail, sendResetPasswordEmail } from '../lib/resend.js';
@@ -118,10 +119,10 @@ export const authController = {
 
     if (!user.emailVerified) throw new EmailNotVerifiedError(req.t('errors.emailNotVerified'));
 
-    res.json({
-      user: { id: user.id, email: user.email, name: user.name, role: user.role },
-      token: signSessionToken(user),
-    });
+    // Le JWT part dans un cookie httpOnly, jamais dans le corps de la réponse
+    // (voir lib/sessionCookie.ts).
+    setSessionCookie(res, user);
+    res.json({ user: { id: user.id, email: user.email, name: user.name, role: user.role } });
   },
 
   // POST /api/auth/verify-email
@@ -141,7 +142,8 @@ export const authController = {
 
     // Compte activé : on connecte directement l'utilisateur, pas besoin de
     // repasser par l'écran de login juste après avoir cliqué le lien.
-    res.json({ user: updated, token: signSessionToken({ id: updated.id, tokenVersion }) });
+    setSessionCookie(res, { id: updated.id, tokenVersion });
+    res.json({ user: updated });
   },
 
   // POST /api/auth/resend-verification
@@ -202,6 +204,25 @@ export const authController = {
     // Pas de connexion automatique ici : on renvoie vers l'écran de login pour
     // forcer une confirmation explicite du nouveau mot de passe.
     res.json({ message: req.t('auth.passwordResetSuccess') });
+  },
+
+  // POST /api/auth/logout — efface le cookie de session. Volontairement non
+  // protégée par `authenticate` : un cookie expiré ou révoqué doit pouvoir
+  // être effacé lui aussi.
+  logout: async (_req: AuthRequest, res: Response): Promise<void> => {
+    clearSessionCookie(res);
+    res.status(204).end();
+  },
+
+  // POST /api/auth/session — migration des navigateurs qui ont encore un JWT
+  // en localStorage (avant le passage au cookie httpOnly) : appelée une fois
+  // avec `Authorization: Bearer`, elle pose le cookie, puis le frontend
+  // supprime le jeton du localStorage.
+  upgradeSession: async (req: AuthRequest, res: Response): Promise<void> => {
+    const user = await prisma.user.findUnique({ where: { id: req.userId }, select: { id: true, tokenVersion: true } });
+    if (!user) throw new NotFoundError(req.t('errors.notFound', { resource: req.t('resources.user') }));
+    setSessionCookie(res, user);
+    res.status(204).end();
   },
 
   // GET /api/auth/me
